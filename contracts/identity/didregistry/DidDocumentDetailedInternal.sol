@@ -817,28 +817,6 @@ abstract contract DidDocumentDetailedInternal is
     }
 
     /**
-     * @notice Validates cryptographic proof of ownership for a DID
-     * @dev Validates that:
-     *      1. The signature (proof) was created by the private key corresponding
-     *         to the provided public key
-     *      2. The DID has the correct structure:
-     *         [1 version byte (0x00) | 19 payload bytes | 12 zero bytes]
-     *         where the payload matches the last 19 bytes of the proof (signature).
-     *      This layout matches the encoding produced by did-isbe-registry
-     *      (base58-decoded method-specific id, left-aligned in the bytes32).
-     *      This prevents vanity DID attacks by ensuring the DID is cryptographically
-     *      linked to the proof.
-     *      The signature is accepted in either of two encodings: over the bare
-     *      digest (original ISBE format) or over the ERC-191 `personal_sign`
-     *      envelope of that digest (the only format hardware and browser wallets
-     *      can produce). Both prove control of the same private key.
-     *      Currently only supports secp256k1 (standard ECDSA).
-     *      Elliptic curve type validation is performed by modifiers before this function.
-     * @param _did The decentralised identifier to validate (version byte 0x00 + 19-byte payload + 12 zero bytes)
-     * @param _proof The signature proving ownership (65 bytes for ECDSA: r:32 + s:32 + v:1)
-     * @param _publicKey The public key to validate against
-     */
-    /**
      * @notice Checks that whoever adds a network-curve key to a DID controls its private key
      * @dev Keys of other curves are not checked. The proof is an EIP-712 signature, made with
      *      the key being added, over KeyOwnershipProof(did, vMethodId, publicKey) in the ISBE
@@ -872,6 +850,28 @@ abstract contract DidDocumentDetailedInternal is
         );
     }
 
+    /**
+     * @notice Validates cryptographic proof of ownership for a DID
+     * @dev Validates that:
+     *      1. The signature (proof) was created by the private key corresponding
+     *         to the provided public key
+     *      2. The DID has the correct structure:
+     *         [1 version byte (0x00) | 19 payload bytes | 12 zero bytes]
+     *         where the payload matches the last 19 bytes of the proof (signature).
+     *      This layout matches the encoding produced by did-isbe-registry
+     *      (base58-decoded method-specific id, left-aligned in the bytes32).
+     *      This prevents vanity DID attacks by ensuring the DID is cryptographically
+     *      linked to the proof.
+     *      The signature is accepted in either of two encodings: over the bare
+     *      digest (original ISBE format) or over the ERC-191 `personal_sign`
+     *      envelope of that digest (the only format hardware and browser wallets
+     *      can produce). Both prove control of the same private key.
+     *      Currently only supports secp256k1 (standard ECDSA).
+     *      Elliptic curve type validation is performed by modifiers before this function.
+     * @param _did The decentralised identifier to validate (version byte 0x00 + 19-byte payload + 12 zero bytes)
+     * @param _proof The signature proving ownership (65 bytes for ECDSA: r:32 + s:32 + v:1)
+     * @param _publicKey The public key to validate against
+     */
     function _validateProof(
         bytes32 _did,
         bytes memory _proof,
