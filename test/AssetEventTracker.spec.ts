@@ -83,7 +83,7 @@ describe('Asset Event Tracker', function () {
         const notAfter = notBefore + 1000000000000 // Very large to never expire
 
         const publicKey = baseWallet.signingKey.publicKey
-        const proof = generateProof(baseWallet)
+        const proof = generateProof(baseWallet, didRegistryWithSigner)
         const adminDidId = proofToDid(proof)
         const vMethodId = ethers.id(`vmethod:${adminDidId}`)
 
@@ -306,7 +306,7 @@ describe('Asset Event Tracker', function () {
             const notAfter = notBefore + 1000000000000 // Very large to never expire
 
             const publicKey = wallet.signingKey.publicKey
-            const proof = generateProof(wallet)
+            const proof = generateProof(wallet, didRegistryWithSigner)
             const didId = proofToDid(proof)
             const vMethodId = ethers.id(`vmethod:${didId}`)
 
@@ -532,7 +532,7 @@ describe('Asset Event Tracker', function () {
             const notAfter = notBefore + 1000000000000 // Very large to never expire
 
             const publicKey = wallet.signingKey.publicKey
-            const proof = generateProof(wallet)
+            const proof = generateProof(wallet, didRegistryWithSigner)
             const didId = proofToDid(proof)
             const vMethodId = ethers.id(`vmethod:${didId}`)
 

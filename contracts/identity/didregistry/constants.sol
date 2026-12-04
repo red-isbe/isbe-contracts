@@ -20,3 +20,7 @@ string constant _KEY_AGREEMENT_RELATIONSHIP = 'keyAgreement';
 string constant _CAPABILITY_INVOCATION_RELATIONSHIP = 'capabilityInvocation';
 string constant _CAPABILITY_DELEGATION_RELATIONSHIP = 'capabilityDelegation';
 uint256 constant _MAX_CONTROLLERS = 10;
+
+// keccak256('DidCreationProof(bytes publicKey)')
+// solhint-disable-next-line max-line-length
+bytes32 constant _DID_CREATION_PROOF_TYPEHASH = 0x88447286f0ec0f244cc121d433251466cb74eb690da5615321087926e93bebf5;
