@@ -180,11 +180,7 @@ export async function deployStandardDidFixture() {
     // Use the actual admin signer's wallet (which is the first signer)
     const adminPublicKey = wallet.signingKey.publicKey
     const adminVMethodId = randomVerificationMethodId()
-    const adminMessage = ethers.keccak256(
-        ethers.solidityPacked(['bytes'], [adminPublicKey])
-    )
-    const adminSignature = wallet.signingKey.sign(adminMessage)
-    const adminProof = ethers.Signature.from(adminSignature).serialized
+    const adminProof = generateProof(wallet, baseFixture.didRegistry)
     const adminDid = proofToDid(adminProof)
 
     await baseFixture.didRegistry.insertFirstDidDocument(
@@ -201,7 +197,7 @@ export async function deployStandardDidFixture() {
 
     // Generate proof-derived DID for insertDidDocument
     const secondWallet = DidTestHelpers.deriveWallet(wallet, '2')
-    const proof = generateProof(secondWallet)
+    const proof = generateProof(secondWallet, baseFixture.didRegistry)
     const did = proofToDid(proof)
     const secondPublicKey = secondWallet.signingKey.publicKey
 
