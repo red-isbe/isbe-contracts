@@ -17,12 +17,17 @@ pragma solidity ^0.8.28;
 import {
     _AUTHENTICATION_RELATIONSHIP,
     _CAPABILITY_INVOCATION_RELATIONSHIP,
-    _DID_CREATION_PROOF_TYPEHASH
+    _DID_CREATION_PROOF_TYPEHASH,
+    _DID_CREATION_DOMAIN_TYPEHASH
 } from './constants.sol';
-import {_checkSignature} from '../../core/signatureVerification.sol';
+import {
+    _recoverSigner,
+    InvalidSignature
+} from '../../core/signatureVerification.sol';
 import {
     _CONTRACT_NAME_ISBE,
-    _CONTRACT_VERSION_ISBE
+    _CONTRACT_VERSION_ISBE,
+    _SALT
 } from '../../constants/values.sol';
 import {Common} from '../../core/Common.sol';
 import {IDidDocumentDetailed} from './interfaces/IDidDocumentDetailed.sol';
@@ -811,10 +816,12 @@ abstract contract DidDocumentDetailedInternal is
      *      (base58-decoded method-specific id, left-aligned in the bytes32).
      *      This prevents vanity DID attacks by ensuring the DID is cryptographically
      *      linked to the proof.
-     *      The proof is an EIP-712 signature over DidCreationProof(publicKey) in the
-     *      ISBE domain (name '0x15BE', version '1', chainId and this contract), so a
-     *      proof made for another network or contract, or a signature over any other
-     *      message, is rejected. Wallets sign it with eth_signTypedData_v4.
+     *      The proof is an EIP-712 signature over DidCreationProof(publicKey, chainId)
+     *      in the domain (name '0x15BE', version '1', this contract), with chainId taken
+     *      from block.chainid. So a proof made for another network or contract, or a
+     *      signature over any other message, is rejected. The chain id is in the message
+     *      rather than in the domain so that wallets, which refuse a domain chainId other
+     *      than their active network, can sign it from any network (eth_signTypedData_v4).
      *      Currently only supports secp256k1 (standard ECDSA).
      *      Elliptic curve type validation is performed by modifiers before this function.
      *      Reverts with `WrongSignatureLength` when the proof is not 65 bytes and with
@@ -830,16 +837,28 @@ abstract contract DidDocumentDetailedInternal is
     ) internal view {
         // First, validate the proof itself (length, signature recovery, signer)
         // This ensures proper error messages for malformed proofs
-        _checkSignature(
-            _getAddress(_publicKey),
-            keccak256(
-                abi.encode(_DID_CREATION_PROOF_TYPEHASH, keccak256(_publicKey))
-            ),
-            _proof,
-            _CONTRACT_NAME_ISBE,
-            _CONTRACT_VERSION_ISBE,
-            block.chainid,
-            address(this)
+        bytes32 domainHash = keccak256(
+            abi.encode(
+                _DID_CREATION_DOMAIN_TYPEHASH,
+                _CONTRACT_NAME_ISBE,
+                _CONTRACT_VERSION_ISBE,
+                address(this)
+            )
+        );
+        bytes32 structHash = keccak256(
+            abi.encode(
+                _DID_CREATION_PROOF_TYPEHASH,
+                keccak256(_publicKey),
+                block.chainid
+            )
+        );
+        address expectedSigner = _getAddress(_publicKey);
+        require(
+            _recoverSigner(
+                keccak256(abi.encodePacked(_SALT, domainHash, structHash)),
+                _proof
+            ) == expectedSigner,
+            InvalidSignature(expectedSigner)
         );
 
         // Validate DID structure using assembly:

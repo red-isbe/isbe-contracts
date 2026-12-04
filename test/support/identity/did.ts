@@ -47,7 +47,19 @@ export function proofToDid(proof: string): string {
  * insertDidDocument require. Must match _DID_CREATION_PROOF_TYPEHASH in the DID registry.
  */
 export const DID_CREATION_PROOF_TYPES = {
-    DidCreationProof: [{ name: 'publicKey', type: 'bytes' }],
+    DidCreationProof: [
+        { name: 'publicKey', type: 'bytes' },
+        { name: 'chainId', type: 'uint256' },
+    ],
+}
+
+/**
+ * EIP-712 domain of the DID creation proof: name '0x15BE', version '1' and the diamond,
+ * WITHOUT chainId (it goes in the message, so wallets can sign from any network).
+ * @param verifyingContract - Address of the diamond that hosts the DID registry
+ */
+export function didCreationDomain(verifyingContract: string): TypedDataDomain {
+    return { name: '0x15BE', version: '1', verifyingContract }
 }
 
 /** Chain id of the Hardhat network the tests run on */
@@ -57,7 +69,7 @@ function testChainId(): bigint {
 
 /**
  * Generate the DID creation proof: an EIP-712 signature made with the DID's control key
- * over DidCreationProof(publicKey) in the ISBE domain of the diamond that hosts the registry.
+ * over DidCreationProof(publicKey, chainId) in the domain of the diamond that hosts the registry.
  * The DID is derived from this signature (see proofToDid), so the same key gives a different
  * DID on each network and diamond.
  *
@@ -79,9 +91,9 @@ export function generateProof(
     publicKey: string = wallet.signingKey.publicKey
 ): string {
     const digest = ethers.TypedDataEncoder.hash(
-        isbeDomain(chainId, verifyingContractAddress(verifyingContract)),
+        didCreationDomain(verifyingContractAddress(verifyingContract)),
         DID_CREATION_PROOF_TYPES,
-        { publicKey }
+        { publicKey, chainId }
     )
     return ethers.Signature.from(wallet.signingKey.sign(digest)).serialized
 }
@@ -118,18 +130,6 @@ function verifyingContractAddress(
     return typeof verifyingContract === 'string'
         ? verifyingContract
         : String(verifyingContract.target)
-}
-
-/**
- * EIP-712 domain of the ISBE diamond (same as the TSR): name '0x15BE', version '1'
- * @param chainId - Chain where the proof will be used
- * @param verifyingContract - Address of the diamond that hosts the DID registry
- */
-export function isbeDomain(
-    chainId: bigint,
-    verifyingContract: string
-): TypedDataDomain {
-    return { name: '0x15BE', version: '1', chainId, verifyingContract }
 }
 
 /**

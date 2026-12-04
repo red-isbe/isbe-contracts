@@ -21,6 +21,13 @@ string constant _CAPABILITY_INVOCATION_RELATIONSHIP = 'capabilityInvocation';
 string constant _CAPABILITY_DELEGATION_RELATIONSHIP = 'capabilityDelegation';
 uint256 constant _MAX_CONTROLLERS = 10;
 
-// keccak256('DidCreationProof(bytes publicKey)')
+// keccak256('DidCreationProof(bytes publicKey,uint256 chainId)')
 // solhint-disable-next-line max-line-length
-bytes32 constant _DID_CREATION_PROOF_TYPEHASH = 0x88447286f0ec0f244cc121d433251466cb74eb690da5615321087926e93bebf5;
+bytes32 constant _DID_CREATION_PROOF_TYPEHASH = 0x76348eaa7410ea2f1b91bd346d77fa6e6bd15f8bdc1dbcf2bf3fce583f33e84f;
+
+// keccak256('EIP712Domain(string name,string version,address verifyingContract)')
+// Domain of the DID creation proof: the chain id goes in the message instead, so that
+// wallets (which refuse a domain chainId that is not their active network) can sign it
+// from any network.
+// solhint-disable-next-line max-line-length
+bytes32 constant _DID_CREATION_DOMAIN_TYPEHASH = 0x91ab3d17e3a50a9d89e63fd30b92be7f5336b03b287bb946787a83a9d62a2766;

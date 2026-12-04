@@ -251,8 +251,8 @@ interface IDidDocumentDetailed {
      * @param vMethodId The unique identifier for the initial verification method
      * @param proof The cryptographic proof to validate against public key and DID.
      *        It is the EIP-712 signature, made with the key of publicKey, over
-     *        DidCreationProof(publicKey) in the ISBE domain (name '0x15BE', version '1',
-     *        chainId and the diamond), so it is only valid on this network and contract.
+     *        DidCreationProof(publicKey, chainId) in the domain (name '0x15BE', version '1',
+     *        the diamond), so it is only valid on this network and contract.
      * @param publicKey The public key bytes for cryptographic verification
      * @param ellipticType The elliptic curve algorithm for the verification method
      * @param notBefore Unix timestamp when the verification method becomes valid
@@ -283,8 +283,8 @@ interface IDidDocumentDetailed {
      * @param vMethodId The unique identifier for the initial verification method
      * @param proof The cryptographic proof that derives the DID (prevents vanity DIDs).
      *        It is the EIP-712 signature, made with the key of publicKey, over
-     *        DidCreationProof(publicKey) in the ISBE domain (name '0x15BE', version '1',
-     *        chainId and the diamond), so it is only valid on this network and contract.
+     *        DidCreationProof(publicKey, chainId) in the domain (name '0x15BE', version '1',
+     *        the diamond), so it is only valid on this network and contract.
      * @param publicKey The public key bytes for cryptographic verification
      * @param ellipticType The elliptic curve algorithm for the verification method
      * @param notBefore Unix timestamp when the verification method becomes valid

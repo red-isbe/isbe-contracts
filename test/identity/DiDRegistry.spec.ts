@@ -56,7 +56,7 @@ import {
     generateProof,
     generateEip191Proof,
     generateLegacyProof,
-    isbeDomain,
+    didCreationDomain,
     DID_CREATION_PROOF_TYPES,
     EMPTY_VALUES,
 } from '../support'
@@ -1168,12 +1168,25 @@ describe('DiDRegistry', function () {
 
             it('GIVEN a proof made by a wallet with eth_signTypedData_v4 WHEN calling insertFirstDidDocument THEN it succeeds', async () => {
                 const proof = await wallet.signTypedData(
-                    isbeDomain(chainId, diamond),
+                    didCreationDomain(diamond),
                     DID_CREATION_PROOF_TYPES,
-                    { publicKey: publicKey65 }
+                    { publicKey: publicKey65, chainId }
                 )
 
                 await expect(insertFirst(proof)).to.not.be.reverted
+            })
+
+            it('GIVEN a proof with the chainId in the domain instead of the message WHEN calling insertFirstDidDocument THEN it fails with InvalidSignature', async () => {
+                const proof = await wallet.signTypedData(
+                    { ...didCreationDomain(diamond), chainId },
+                    DID_CREATION_PROOF_TYPES,
+                    { publicKey: publicKey65, chainId }
+                )
+
+                await expect(insertFirst(proof)).to.be.revertedWithCustomError(
+                    didDocumentDetailedFacet,
+                    'InvalidSignature'
+                )
             })
 
             it('GIVEN a proof made for another chainId WHEN calling insertFirstDidDocument THEN it fails with InvalidSignature', async () => {
@@ -1220,9 +1233,14 @@ describe('DiDRegistry', function () {
 
             it('GIVEN a signature over another message type of the same domain WHEN calling insertFirstDidDocument THEN it fails with InvalidSignature', async () => {
                 const otherMessage = await wallet.signTypedData(
-                    isbeDomain(chainId, diamond),
-                    { OtherMessage: [{ name: 'publicKey', type: 'bytes' }] },
-                    { publicKey: publicKey65 }
+                    didCreationDomain(diamond),
+                    {
+                        OtherMessage: [
+                            { name: 'publicKey', type: 'bytes' },
+                            { name: 'chainId', type: 'uint256' },
+                        ],
+                    },
+                    { publicKey: publicKey65, chainId }
                 )
 
                 await expect(

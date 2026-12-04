@@ -280,8 +280,8 @@ async function findActiveService(
 }
 
 /**
- * The registry recovers the proof as the EIP-712 signature of DidCreationProof(publicKey) in
- * the ISBE domain (name '0x15BE', version '1', this chainId and the diamond), with the key
+ * The registry recovers the proof as the EIP-712 signature of DidCreationProof(publicKey,
+ * chainId) in the domain (name '0x15BE', version '1', the diamond), with the key
  * exactly as received (ISBECORE-593). did-gen prints the 65-byte 0x04 form but may sign the
  * 64-byte X||Y form, so the key is sent in whichever form the proof was made for.
  */
@@ -294,16 +294,17 @@ function proofPublicKey(
     const uncompressed = ethers.SigningKey.computePublicKey(publicKey, false)
     const address = ethers.computeAddress(uncompressed)
     const bare = `0x${uncompressed.slice(4)}`
-    const domain = {
-        name: '0x15BE',
-        version: '1',
-        chainId,
-        verifyingContract: diamond,
+    const domain = { name: '0x15BE', version: '1', verifyingContract: diamond }
+    const types = {
+        DidCreationProof: [
+            { name: 'publicKey', type: 'bytes' },
+            { name: 'chainId', type: 'uint256' },
+        ],
     }
-    const types = { DidCreationProof: [{ name: 'publicKey', type: 'bytes' }] }
     for (const candidate of [bare, uncompressed]) {
         const digest = ethers.TypedDataEncoder.hash(domain, types, {
             publicKey: candidate,
+            chainId,
         })
         if (ethers.recoverAddress(digest, proof) === address) return candidate
     }
