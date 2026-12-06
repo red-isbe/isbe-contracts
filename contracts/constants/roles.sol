@@ -111,4 +111,7 @@ bytes32 constant _SPONSOR_ROLE = 0x4f3d2e1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2
 // keccak256('isbe.contracts.role.smartaccount.deployer');
 bytes32 constant _SMART_ACCOUNT_DEPLOYER_ROLE = 0xc82bafb97c8757411def6a32e63ae58cadbfb00b30028cc12639d661664df042;
 
+// keccak256('isbe.contracts.role.domains.registry');
+bytes32 constant _DOMAINS_REGISTRY_ROLE = 0x873d03193f2c38d0f1023ad8a9bb57155000e3a59b1f675ca38f6997daa53549;
+
 // solhint-enable max-line-length
