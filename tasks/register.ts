@@ -73,6 +73,7 @@ import './proxyFactory/getConfigurationByProxy'
 import './proxyFactory/getDeployedProxiesByConfiguration'
 
 // Deployment tasks
+import './domainsregistry'
 import './deployTest'
 import './deployAll'
 import './deployAllClean'
