@@ -18,7 +18,7 @@ import {
 import { SignatureProviderFactory } from '../deployment/providers/SignatureProviderFactory'
 
 task(
-    'deployDomainsRegistry',
+    'domainregistry:deploy',
     'Deploy a single DomainsRegistry instance (use --dry-run to preview)'
 )
     .addOptionalParam(
