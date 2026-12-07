@@ -59,8 +59,14 @@ export async function deployBusinessLogic(
         gasLimit: 15_000_000, // Set high gas limit for contract deployment (Hardhat cap ~50% of blockGasLimit)
     })
 
+    console.log(`factory.deploy submitted: ${tx.hash}`)
     console.log('⏳ Waiting for transaction to be mined...')
-    const deployedEvent = await getEvent('Deployed', tx, businessLogicFactory)
+    const deployedEvent = await getEvent(
+        'Deployed',
+        tx,
+        businessLogicFactory,
+        60000
+    )
 
     const {
         businessId: deployedBusinessId,
@@ -126,8 +132,16 @@ async function deployBusinessLogicWithRawTransaction(
     console.log('⏳ Waiting for raw transaction to be mined...')
     let receipt
     try {
-        receipt = await txResponse.wait()
-        if (!receipt || receipt.status !== 1) {
+        receipt = await signatureProvider.waitForTransaction(
+            txResponse.hash,
+            1,
+            60000
+        )
+        if (!receipt)
+            throw new Error(
+                `No receipt for ${txResponse.hash}; inclusion is unconfirmed.`
+            )
+        if (receipt.status !== 1) {
             throw new Error('Transaction failed or was reverted')
         }
     } catch (error) {
