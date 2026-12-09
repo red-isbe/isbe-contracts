@@ -60,12 +60,9 @@ async function main() {
     const factoryAddress = ethers.getAddress(
         process.env.FACTORY ?? '0x00000000000000000000000000000000000015BE'
     )
-    const { chainId } = await ethers.provider.getNetwork()
-    const founderPublicKey = proofPublicKey(
+    const entityPublicKey = ethers.SigningKey.computePublicKey(
         requiredEnv('ENTITY_PUBLIC_KEY'),
-        proof,
-        chainId,
-        factoryAddress
+        false
     )
     const fundWei = ethers.parseEther(process.env.FUND_ETH ?? '1')
     const validitySeconds =
@@ -89,7 +86,7 @@ async function main() {
             ).trim()
         )
     ).connect(ethers.provider)
-    if (founder.address !== ethers.computeAddress(founderPublicKey)) {
+    if (founder.address !== ethers.computeAddress(entityPublicKey)) {
         throw new Error(
             `ENTITY_KEYSTORE (${founder.address}) is not the key of ENTITY_PUBLIC_KEY`
         )
@@ -137,6 +134,15 @@ async function main() {
                 `Deployer ${deployer.address} lacks DID_REGISTRY_ROLE`
             )
         }
+        // The proof is only checked when the DID still has to be registered: an entity
+        // registered before ISBECORE-593 keeps the DID of its old-format proof.
+        const { chainId } = await ethers.provider.getNetwork()
+        const founderPublicKey = proofPublicKey(
+            entityPublicKey,
+            proof,
+            chainId,
+            factoryAddress
+        )
         console.log('Registering the entity DID...')
         await (
             await registry.insertFirstDidDocument(
