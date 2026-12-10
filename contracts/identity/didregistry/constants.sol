@@ -31,3 +31,7 @@ bytes32 constant _DID_CREATION_PROOF_TYPEHASH = 0x76348eaa7410ea2f1b91bd346d77fa
 // from any network.
 // solhint-disable-next-line max-line-length
 bytes32 constant _DID_CREATION_DOMAIN_TYPEHASH = 0x91ab3d17e3a50a9d89e63fd30b92be7f5336b03b287bb946787a83a9d62a2766;
+
+// keccak256('KeyOwnershipProof(bytes32 did,bytes32 vMethodId,bytes publicKey)')
+// solhint-disable-next-line max-line-length
+bytes32 constant _KEY_OWNERSHIP_PROOF_TYPEHASH = 0x00626fe3a73aed3e3139e058917974065f2db29bca7a510d6b9ecd5b089812dd;
