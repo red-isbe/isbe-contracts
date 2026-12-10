@@ -133,7 +133,7 @@ export async function runKeyOwnershipE2E(
     const notAfter = now + ONE_YEAR
 
     // 1. The only transaction: create DID A
-    const proofA = generateProof(a)
+    const proofA = generateProof(a, diamond, chainId)
     const didA = proofToDid(proofA)
     const vm1 = hre.ethers.id(`${didA}#key-1`)
     console.log(`📝 Creating test DID ${didA} (key ${a.address})...`)
@@ -190,14 +190,15 @@ export async function runKeyOwnershipE2E(
     await expectRevert(
         'ATTACK: same with the old proof format (hash of the public key)',
         'InvalidSignature',
-        async () => add(b.signingKey.publicKey, vmB, generateProof(b))
+        async () =>
+            add(b.signingKey.publicKey, vmB, generateProof(b, diamond, chainId))
     )
     checks.push({
         name: 'didOf(B) is still empty',
         ok: (await reader.didOf(b.address)) === ZeroHash,
         detail: await reader.didOf(b.address),
     })
-    const proofB = generateProof(b)
+    const proofB = generateProof(b, diamond, chainId)
     await expectOk('B can still create its own DID (simulated)', () =>
         asSigner.insertFirstDidDocument.staticCall(
             proofToDid(proofB),

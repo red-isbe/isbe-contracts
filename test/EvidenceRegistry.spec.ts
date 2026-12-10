@@ -141,7 +141,7 @@ describe('EvidenceRegistry (evidence attributed to entity DIDs through service D
         ): Promise<Entity> {
             const founder = wallet(founderIndex)
             const gateway = wallet(gatewayIndex)
-            const proof = generateProof(founder)
+            const proof = generateProof(founder, registry)
             const did = proofToDid(proof)
             await registry.insertFirstDidDocument(
                 did,

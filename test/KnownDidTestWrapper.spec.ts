@@ -143,7 +143,7 @@ describe('KnownDidTestWrapper', function () {
             const notBefore = 5
             const notAfter = notBefore + 1000000000000 // Very large to never expire
 
-            const proof = generateProof(wallet)
+            const proof = generateProof(wallet, didRegistry)
             const adminDid = proofToDid(proof)
             const vMethodId = ethers.id(`vmethod:${adminDid}`)
 
@@ -174,7 +174,7 @@ describe('KnownDidTestWrapper', function () {
             const notBefore = 100000 // Future timestamp
             const notAfter = notBefore + 1000000000000 // Very large to never expire
 
-            const proof = generateProof(wallet)
+            const proof = generateProof(wallet, didRegistry)
             const adminDid = proofToDid(proof)
             const vMethodId = ethers.id(`vmethod:${adminDid}`)
 
@@ -207,7 +207,7 @@ describe('KnownDidTestWrapper', function () {
             const notBefore = 5
             const notAfter = notBefore + 1000000000000 // Very large to never expire
 
-            const adminProof = generateProof(wallet)
+            const adminProof = generateProof(wallet, didRegistry)
             const adminDid = proofToDid(adminProof)
             const adminVMethodId = ethers.id(`vmethod:${adminDid}`)
 
@@ -229,7 +229,7 @@ describe('KnownDidTestWrapper', function () {
             // Register DID for other using insertDidDocument
             const otherWallet = ethers.Wallet.createRandom()
             const otherPublicKey = otherWallet.signingKey.publicKey
-            const otherProof = generateProof(otherWallet)
+            const otherProof = generateProof(otherWallet, didRegistry)
             const otherDid = proofToDid(otherProof)
             const otherVMethodId = ethers.id(`vmethod:${otherDid}`)
 

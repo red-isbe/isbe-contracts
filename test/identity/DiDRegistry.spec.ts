@@ -55,6 +55,9 @@ import {
     proofToDid,
     generateProof,
     generateEip191Proof,
+    generateLegacyProof,
+    didCreationDomain,
+    DID_CREATION_PROOF_TYPES,
     generateKeyOwnershipProof,
     isbeDomain,
     EMPTY_VALUES,
@@ -231,7 +234,7 @@ async function createStandardFixture() {
     await didRegistry.initializeDiDRegistry(EllipticType.SECP_256_K1)
 
     // Generate proof and derive DID from it
-    const proof = generateProof(wallet)
+    const proof = generateProof(wallet, didRegistry)
     const did = proofToDid(proof)
 
     await didRegistry.insertFirstDidDocument(
@@ -262,7 +265,7 @@ async function insertControllerDocument(): Promise<string> {
     const controllerBaseDocument = randomBaseDocument()
 
     // Generate proof and derive DID from it
-    const proof = generateProof(controllerWallet)
+    const proof = generateProof(controllerWallet, didRegistry)
     const did = proofToDid(proof)
 
     await didRegistry.insertFirstDidDocument(
@@ -297,7 +300,7 @@ async function insertSignerDocument(
         `m/44'/60'/0'/0/${signerIndex}`
     )
     const signerVMethodId = randomDid()
-    const proof = generateProof(signerWallet)
+    const proof = generateProof(signerWallet, didRegistry)
     const did = proofToDid(proof)
 
     await didRegistry.insertFirstDidDocument(
@@ -550,7 +553,7 @@ describe('DiDRegistry', function () {
                 )
 
                 // Create valid proof and derive DID from it
-                proof = generateProof(wallet)
+                proof = generateProof(wallet, didRegistry)
                 did = proofToDid(proof)
             })
 
@@ -842,7 +845,7 @@ describe('DiDRegistry', function () {
             describe('Proof Validation', () => {
                 it('GIVEN invalid proof length WHEN calling insertFirstDidDocument THEN it fails', async () => {
                     // Generate valid proof-derived DID
-                    const validProof = generateProof(wallet)
+                    const validProof = generateProof(wallet, didRegistry)
                     const validDid = proofToDid(validProof)
 
                     const invalidProof = randomHex(32)
@@ -867,7 +870,7 @@ describe('DiDRegistry', function () {
 
                 it('GIVEN invalid proof signature WHEN calling insertFirstDidDocument THEN it fails', async () => {
                     // Generate valid proof-derived DID
-                    const validProof = generateProof(wallet)
+                    const validProof = generateProof(wallet, didRegistry)
                     const validDid = proofToDid(validProof)
 
                     const invalidProof = randomHex(65)
@@ -902,7 +905,7 @@ describe('DiDRegistry', function () {
                         ethers.Signature.from(invalidSignature).serialized
 
                     // Generate valid proof-derived DID for a different proof
-                    const validProof = generateProof(wallet)
+                    const validProof = generateProof(wallet, didRegistry)
                     const validDid = proofToDid(validProof)
 
                     await expect(
@@ -925,7 +928,7 @@ describe('DiDRegistry', function () {
 
                 it('GIVEN a proof that is valid for the publicKey BUT a DID not derived from that proof WHEN calling insertFirstDidDocument THEN it fails with DidNotDerivedFromProof', async () => {
                     // GIVEN: a valid proof/publicKey pair and its correct DID
-                    const validProof = generateProof(wallet)
+                    const validProof = generateProof(wallet, didRegistry)
                     const validDid = proofToDid(validProof)
 
                     // Create a DID that is guaranteed to be different while keeping valid proof/publicKey
@@ -958,7 +961,7 @@ describe('DiDRegistry', function () {
 
                 it('GIVEN a proof that is valid for the publicKey BUT a DID with a non-zero version byte WHEN calling insertFirstDidDocument THEN it fails with DidNotDerivedFromProof', async () => {
                     // GIVEN: a valid proof/publicKey pair and its correct DID (whose first byte is the version byte 0x00)
-                    const validProof = generateProof(wallet)
+                    const validProof = generateProof(wallet, didRegistry)
                     const validDid = proofToDid(validProof)
 
                     // Make the version byte invalid by setting the most-significant bit (stays in the first byte)
@@ -990,7 +993,7 @@ describe('DiDRegistry', function () {
 
                 it('GIVEN a proof that is valid for the publicKey BUT a DID with a non-zero 12-byte suffix WHEN calling insertFirstDidDocument THEN it fails with DidNotDerivedFromProof', async () => {
                     // GIVEN: a valid proof/publicKey pair and its correct DID (whose last 12 bytes are zeros)
-                    const validProof = generateProof(wallet)
+                    const validProof = generateProof(wallet, didRegistry)
                     const validDid = proofToDid(validProof)
 
                     // Make the suffix invalid by setting the least-significant bit (stays in the last 12 bytes)
@@ -1087,7 +1090,7 @@ describe('DiDRegistry', function () {
                     EllipticType.SECP_256_K1
                 )
 
-                proof = generateProof(wallet)
+                proof = generateProof(wallet, didRegistry)
                 did = proofToDid(proof)
 
                 await didRegistry.insertFirstDidDocument(
@@ -1204,11 +1207,27 @@ describe('DiDRegistry', function () {
             })
         })
 
-        describe('insertFirstDidDocument with an ERC-191 proof', () => {
+        describe('insertFirstDidDocument proof bound to the network (ISBECORE-593)', () => {
             const ALSO_KNOWN_AS_EXAMPLE = 'irn:orgs:inetum'
+            const SECP256K1_N = BigInt(
+                '0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141'
+            )
             let wallet: HDNodeWallet
-            let rawProof: string
-            let eip191Proof: string
+            let chainId: bigint
+            let diamond: string
+
+            const insertFirst = (proof: string, did = proofToDid(proof)) =>
+                didRegistry.insertFirstDidDocument(
+                    did,
+                    baseDocument,
+                    vMethodId,
+                    proof,
+                    publicKey65,
+                    EllipticType.SECP_256_K1,
+                    notBefore,
+                    notAfter,
+                    ALSO_KNOWN_AS_EXAMPLE
+                )
 
             beforeEach(async () => {
                 wallet = walletOfFirstSigner()
@@ -1218,127 +1237,142 @@ describe('DiDRegistry', function () {
                     EllipticType.SECP_256_K1
                 )
 
-                rawProof = generateProof(wallet)
-                eip191Proof = await generateEip191Proof(wallet)
+                chainId = (await ethers.provider.getNetwork()).chainId
+                diamond = String(didRegistry.target)
             })
 
-            it('GIVEN a proof wrapped in the ERC-191 personal_sign envelope WHEN calling insertFirstDidDocument THEN it succeeds', async () => {
-                await expect(
-                    didRegistry.insertFirstDidDocument(
-                        proofToDid(eip191Proof),
-                        baseDocument,
-                        vMethodId,
-                        eip191Proof,
-                        publicKey65,
-                        EllipticType.SECP_256_K1,
-                        notBefore,
-                        notAfter,
-                        ALSO_KNOWN_AS_EXAMPLE
-                    )
-                ).to.not.be.reverted
-            })
+            it('GIVEN a proof made for this network and diamond WHEN calling insertFirstDidDocument THEN the DID is registered', async () => {
+                const proof = generateProof(wallet, diamond, chainId)
 
-            it('GIVEN a DID created from an ERC-191 proof WHEN querying the registry THEN the signing address resolves to that DID', async () => {
-                const eip191Did = proofToDid(eip191Proof)
-
-                await didRegistry.insertFirstDidDocument(
-                    eip191Did,
-                    baseDocument,
-                    vMethodId,
-                    eip191Proof,
-                    publicKey65,
-                    EllipticType.SECP_256_K1,
-                    notBefore,
-                    notAfter,
-                    ALSO_KNOWN_AS_EXAMPLE
-                )
+                await insertFirst(proof)
                 await mockTimestamp.setMockedTimestamp(notBefore + 1n)
 
-                expect(await didRegistry.isKnownDid(wallet.address)).to.be.true
                 expect(await didRegistry.didOf(wallet.address)).to.be.equal(
-                    eip191Did
+                    proofToDid(proof)
                 )
             })
 
-            it('GIVEN a bare-digest proof WHEN calling insertFirstDidDocument THEN it still succeeds', async () => {
-                await expect(
-                    didRegistry.insertFirstDidDocument(
-                        proofToDid(rawProof),
-                        baseDocument,
-                        vMethodId,
-                        rawProof,
-                        publicKey65,
-                        EllipticType.SECP_256_K1,
-                        notBefore,
-                        notAfter,
-                        ALSO_KNOWN_AS_EXAMPLE
-                    )
-                ).to.not.be.reverted
+            it('GIVEN a proof made by a wallet with eth_signTypedData_v4 WHEN calling insertFirstDidDocument THEN it succeeds', async () => {
+                const proof = await wallet.signTypedData(
+                    didCreationDomain(diamond),
+                    DID_CREATION_PROOF_TYPES,
+                    { publicKey: publicKey65, chainId }
+                )
+
+                await expect(insertFirst(proof)).to.not.be.reverted
             })
 
-            it('GIVEN an ERC-191 proof BUT a DID not derived from it WHEN calling insertFirstDidDocument THEN it fails with DidNotDerivedFromProof', async () => {
-                await expect(
-                    didRegistry.insertFirstDidDocument(
-                        proofToDid(rawProof),
-                        baseDocument,
-                        vMethodId,
-                        eip191Proof,
-                        publicKey65,
-                        EllipticType.SECP_256_K1,
-                        notBefore,
-                        notAfter,
-                        ALSO_KNOWN_AS_EXAMPLE
-                    )
-                ).to.be.revertedWithCustomError(
+            it('GIVEN a proof with the chainId in the domain instead of the message WHEN calling insertFirstDidDocument THEN it fails with InvalidSignature', async () => {
+                const proof = await wallet.signTypedData(
+                    { ...didCreationDomain(diamond), chainId },
+                    DID_CREATION_PROOF_TYPES,
+                    { publicKey: publicKey65, chainId }
+                )
+
+                await expect(insertFirst(proof)).to.be.revertedWithCustomError(
                     didDocumentDetailedFacet,
-                    'DidNotDerivedFromProof'
+                    'InvalidSignature'
                 )
             })
 
-            it('GIVEN an ERC-191 proof signed by a different key WHEN calling insertFirstDidDocument THEN it fails with InvalidSignature', async () => {
-                const otherWallet = ethers.Wallet.createRandom()
-                const foreignProof = await generateEip191Proof(otherWallet)
+            it('GIVEN a proof made for another chainId WHEN calling insertFirstDidDocument THEN it fails with InvalidSignature', async () => {
+                const proof = generateProof(wallet, diamond, chainId + 1n)
 
-                await expect(
-                    didRegistry.insertFirstDidDocument(
-                        proofToDid(foreignProof),
-                        baseDocument,
-                        vMethodId,
-                        foreignProof,
-                        publicKey65,
-                        EllipticType.SECP_256_K1,
-                        notBefore,
-                        notAfter,
-                        ALSO_KNOWN_AS_EXAMPLE
+                await expect(insertFirst(proof))
+                    .to.be.revertedWithCustomError(
+                        didDocumentDetailedFacet,
+                        'InvalidSignature'
                     )
+                    .withArgs(wallet.address)
+            })
+
+            it('GIVEN a proof made for another contract WHEN calling insertFirstDidDocument THEN it fails with InvalidSignature', async () => {
+                const proof = generateProof(
+                    wallet,
+                    ethers.Wallet.createRandom().address,
+                    chainId
+                )
+
+                await expect(insertFirst(proof)).to.be.revertedWithCustomError(
+                    didDocumentDetailedFacet,
+                    'InvalidSignature'
+                )
+            })
+
+            it('GIVEN a bare signature over the public key hash (old format) WHEN calling insertFirstDidDocument THEN it fails with InvalidSignature', async () => {
+                await expect(
+                    insertFirst(generateLegacyProof(wallet))
                 ).to.be.revertedWithCustomError(
                     didDocumentDetailedFacet,
                     'InvalidSignature'
                 )
             })
 
-            it('GIVEN a public key already bound to a DID WHEN inserting a second DID with the same key THEN it fails with PublicKeyAlreadyInUse', async () => {
-                await didRegistry.insertFirstDidDocument(
-                    proofToDid(rawProof),
-                    baseDocument,
-                    vMethodId,
-                    rawProof,
-                    publicKey65,
-                    EllipticType.SECP_256_K1,
-                    notBefore,
-                    notAfter,
-                    ALSO_KNOWN_AS_EXAMPLE
+            it('GIVEN a personal_sign signature over the public key hash WHEN calling insertFirstDidDocument THEN it fails with InvalidSignature', async () => {
+                await expect(
+                    insertFirst(await generateEip191Proof(wallet))
+                ).to.be.revertedWithCustomError(
+                    didDocumentDetailedFacet,
+                    'InvalidSignature'
+                )
+            })
+
+            it('GIVEN a signature over another message type of the same domain WHEN calling insertFirstDidDocument THEN it fails with InvalidSignature', async () => {
+                const otherMessage = await wallet.signTypedData(
+                    didCreationDomain(diamond),
+                    {
+                        OtherMessage: [
+                            { name: 'publicKey', type: 'bytes' },
+                            { name: 'chainId', type: 'uint256' },
+                        ],
+                    },
+                    { publicKey: publicKey65, chainId }
                 )
 
-                // The same key yields a second, different DID through the
-                // ERC-191 encoding. Registering it would silently overwrite the
-                // address-to-DID mapping of the first one, so it is rejected.
+                await expect(
+                    insertFirst(otherMessage)
+                ).to.be.revertedWithCustomError(
+                    didDocumentDetailedFacet,
+                    'InvalidSignature'
+                )
+            })
+
+            it('GIVEN a proof signed by a different key WHEN calling insertFirstDidDocument THEN it fails with InvalidSignature', async () => {
+                const foreignProof = generateProof(
+                    ethers.Wallet.createRandom(),
+                    diamond,
+                    chainId,
+                    publicKey65
+                )
+
+                await expect(insertFirst(foreignProof))
+                    .to.be.revertedWithCustomError(
+                        didDocumentDetailedFacet,
+                        'InvalidSignature'
+                    )
+                    .withArgs(wallet.address)
+            })
+
+            it('GIVEN a public key already bound to a DID WHEN inserting a second DID with a malleated copy of its proof THEN it fails with PublicKeyAlreadyInUse', async () => {
+                const proof = generateProof(wallet, diamond, chainId)
+                await insertFirst(proof)
+
+                // (r, n - s, flipped v) is also a valid signature of the same key and
+                // gives a different DID, so the key check is what stops a second DID.
+                const sig = ethers.Signature.from(proof)
+                const malleated = ethers.concat([
+                    sig.r,
+                    ethers.toBeHex(SECP256K1_N - BigInt(sig.s), 32),
+                    ethers.toBeHex(sig.v === 27 ? 28 : 27, 1),
+                ])
+                expect(proofToDid(malleated)).to.not.equal(proofToDid(proof))
+
                 await expect(
                     didRegistry.insertFirstDidDocument(
-                        proofToDid(eip191Proof),
+                        proofToDid(malleated),
                         baseDocument,
                         randomHex(32),
-                        eip191Proof,
+                        malleated,
                         publicKey65,
                         EllipticType.SECP_256_K1,
                         notBefore,
@@ -1370,7 +1404,7 @@ describe('DiDRegistry', function () {
                     )
 
                     // Insert first DID for the test caller so they can use insertDidDocument
-                    const callerProof = generateProof(wallet)
+                    const callerProof = generateProof(wallet, didRegistry)
                     callerDid = proofToDid(callerProof)
 
                     await didRegistry.insertFirstDidDocument(
@@ -1391,7 +1425,7 @@ describe('DiDRegistry', function () {
                 await loadFixture(fixture)
                 // Generate proof-derived DID for insertDidDocument tests
                 const secondWallet = deriveWallet(wallet, '2')
-                proof = generateProof(secondWallet)
+                proof = generateProof(secondWallet, didRegistry)
                 did = proofToDid(proof)
             })
 
@@ -1438,6 +1472,33 @@ describe('DiDRegistry', function () {
                             notAfter
                         )
                     ).to.not.be.reverted
+                })
+
+                it('GIVEN a proof made for another chainId WHEN calling insertDidDocument THEN it fails with InvalidSignature (ISBECORE-593)', async () => {
+                    const secondWallet = deriveWallet(wallet, '2')
+                    const { chainId } = await ethers.provider.getNetwork()
+                    const otherChainProof = generateProof(
+                        secondWallet,
+                        didRegistry,
+                        chainId + 1n
+                    )
+                    await expect(
+                        didRegistry.insertDidDocument(
+                            proofToDid(otherChainProof),
+                            baseDocument,
+                            randomHex(32),
+                            otherChainProof,
+                            walletToPublicKey(secondWallet),
+                            EllipticType.SECP_256_K1,
+                            notBefore,
+                            notAfter
+                        )
+                    )
+                        .to.be.revertedWithCustomError(
+                            didDocumentDetailedFacet,
+                            'InvalidSignature'
+                        )
+                        .withArgs(secondWallet.address)
                 })
             })
 
@@ -1593,7 +1654,9 @@ describe('DiDRegistry', function () {
                     const controllers = didDocument[2]
 
                     // After ISBE-84 fix: DID is linked to itself AND caller via _insertAndLink
-                    const callerDid = proofToDid(generateProof(wallet))
+                    const callerDid = proofToDid(
+                        generateProof(wallet, didRegistry)
+                    )
                     expect(controllers).to.have.lengthOf(2)
                     expect(controllers).to.include(did)
                     expect(controllers).to.include(callerDid)
@@ -1637,7 +1700,7 @@ describe('DiDRegistry', function () {
 
                     // Generate valid proof and public key from the SAME wallet
                     const testWallet = deriveWallet(wallet, '4')
-                    const validProof = generateProof(testWallet)
+                    const validProof = generateProof(testWallet, didRegistry)
                     const testPublicKey = walletToPublicKey(testWallet)
                     // Use a random DID that doesn't match the proof
                     const wrongDid = randomDid()
@@ -1854,7 +1917,7 @@ describe('DiDRegistry', function () {
                     notAfter
                 )
 
-                const proof = generateProof(newWallet)
+                const proof = generateProof(newWallet, didRegistry)
                 await expect(
                     didRegistry.insertFirstDidDocument(
                         proofToDid(proof),
@@ -2116,7 +2179,7 @@ describe('DiDRegistry', function () {
                             did,
                             newVMethodId,
                             keyPublicKey,
-                            generateProof(keyWallet),
+                            generateLegacyProof(keyWallet),
                             EllipticType.SECP_256_K1
                         )
                     ).to.be.revertedWithCustomError(
@@ -2184,7 +2247,7 @@ describe('DiDRegistry', function () {
                         ZeroHash
                     )
 
-                    const victimProof = generateProof(victim)
+                    const victimProof = generateProof(victim, didRegistry)
                     const victimDid = proofToDid(victimProof)
                     await expect(
                         didRegistry.insertFirstDidDocument(
@@ -3935,7 +3998,8 @@ describe('DiDRegistry', function () {
                 // GIVEN - Second controller document
                 const secondControllerWallet = ethers.Wallet.createRandom()
                 const secondControllerProof = generateProof(
-                    secondControllerWallet
+                    secondControllerWallet,
+                    didRegistry
                 )
                 const secondControllerDid = proofToDid(secondControllerProof)
                 await didRegistry.insertFirstDidDocument(
@@ -4042,7 +4106,7 @@ describe('DiDRegistry', function () {
                         EllipticType.SECP_256_K1
                     )
                     // Insert first DID with proof (DID derives from proof)
-                    const proof = generateProof(wallet)
+                    const proof = generateProof(wallet, didRegistry)
                     const firstDid = proofToDid(proof)
                     insertedDids.push(firstDid)
 
@@ -4064,7 +4128,7 @@ describe('DiDRegistry', function () {
                     // Insert remaining DIDs using insertDidDocument (proof-derived DIDs)
                     for (let i = 1; i < 5; i++) {
                         const loopWallet = deriveWallet(wallet, `${i + 10}`)
-                        const loopProof = generateProof(loopWallet)
+                        const loopProof = generateProof(loopWallet, didRegistry)
                         const did = proofToDid(loopProof)
                         const loopPublicKey = walletToPublicKey(loopWallet)
                         insertedDids.push(did)
@@ -4137,7 +4201,7 @@ describe('DiDRegistry', function () {
                         EllipticType.SECP_256_K1
                     )
                     // Insert first DID with proof (DID derives from proof)
-                    const proof = generateProof(wallet)
+                    const proof = generateProof(wallet, didRegistry)
                     const firstDid = proofToDid(proof)
                     insertedDids.push(firstDid)
 
@@ -4160,7 +4224,7 @@ describe('DiDRegistry', function () {
                     // Note: All DIDs use the same vMethodId so they can be queried by verification relationship
                     for (let i = 1; i < 5; i++) {
                         const loopWallet = deriveWallet(wallet, `${i + 20}`)
-                        const loopProof = generateProof(loopWallet)
+                        const loopProof = generateProof(loopWallet, didRegistry)
                         const did = proofToDid(loopProof)
                         const loopPublicKey = walletToPublicKey(loopWallet)
                         insertedDids.push(did)
@@ -4288,7 +4352,7 @@ describe('DiDRegistry', function () {
                     )
                     await mockTimestamp.setMockedTimestamp(notBefore + 1n)
 
-                    const proof = generateProof(controllerWallet)
+                    const proof = generateProof(controllerWallet, didRegistry)
                     controllerDid = proofToDid(proof)
 
                     await didRegistry.insertFirstDidDocument(
@@ -4308,7 +4372,10 @@ describe('DiDRegistry', function () {
                             controllerWallet,
                             (i + 100).toString()
                         )
-                        const didProof = generateProof(currentWallet)
+                        const didProof = generateProof(
+                            currentWallet,
+                            didRegistry
+                        )
                         const didPublicKey = walletToPublicKey(currentWallet)
                         const did = proofToDid(didProof)
                         insertedDids.push(did)
@@ -4532,7 +4599,7 @@ describe('DiDRegistry', function () {
                         EllipticType.SECP_256_K1
                     )
 
-                    const proof = generateProof(wallet)
+                    const proof = generateProof(wallet, didRegistry)
                     did = proofToDid(proof)
 
                     await didRegistry.insertFirstDidDocument(
@@ -4593,7 +4660,7 @@ describe('DiDRegistry', function () {
                         EllipticType.SECP_256_K1
                     )
 
-                    const proof = generateProof(wallet)
+                    const proof = generateProof(wallet, didRegistry)
                     did = proofToDid(proof)
 
                     await didRegistry.insertFirstDidDocument(
@@ -4661,7 +4728,7 @@ describe('DiDRegistry', function () {
                         EllipticType.SECP_256_K1
                     )
 
-                    const proof = generateProof(wallet)
+                    const proof = generateProof(wallet, didRegistry)
                     did = proofToDid(proof)
 
                     await didRegistry.insertFirstDidDocument(

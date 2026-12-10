@@ -57,12 +57,12 @@ async function main() {
     const did = toDidBytes32(didText)
     const proof = requiredEnv('ENTITY_PROOF')
     const registerService = process.env.REGISTER_SERVICE_DID === '1'
-    const founderPublicKey = proofPublicKey(
-        requiredEnv('ENTITY_PUBLIC_KEY'),
-        proof
-    )
     const factoryAddress = ethers.getAddress(
         process.env.FACTORY ?? '0x00000000000000000000000000000000000015BE'
+    )
+    const entityPublicKey = ethers.SigningKey.computePublicKey(
+        requiredEnv('ENTITY_PUBLIC_KEY'),
+        false
     )
     const fundWei = ethers.parseEther(process.env.FUND_ETH ?? '1')
     const validitySeconds =
@@ -86,7 +86,7 @@ async function main() {
             ).trim()
         )
     ).connect(ethers.provider)
-    if (founder.address !== ethers.computeAddress(founderPublicKey)) {
+    if (founder.address !== ethers.computeAddress(entityPublicKey)) {
         throw new Error(
             `ENTITY_KEYSTORE (${founder.address}) is not the key of ENTITY_PUBLIC_KEY`
         )
@@ -134,6 +134,15 @@ async function main() {
                 `Deployer ${deployer.address} lacks DID_REGISTRY_ROLE`
             )
         }
+        // The proof is only checked when the DID still has to be registered: an entity
+        // registered before ISBECORE-593 keeps the DID of its old-format proof.
+        const { chainId } = await ethers.provider.getNetwork()
+        const founderPublicKey = proofPublicKey(
+            entityPublicKey,
+            proof,
+            chainId,
+            factoryAddress
+        )
         console.log('Registering the entity DID...')
         await (
             await registry.insertFirstDidDocument(
@@ -277,26 +286,36 @@ async function findActiveService(
 }
 
 /**
- * The registry recovers the proof over keccak256(publicKey) exactly as received. did-gen
- * prints the 65-byte 0x04 form but signs the 64-byte X||Y form, so the key is sent in
- * whichever form the proof was made for.
+ * The registry recovers the proof as the EIP-712 signature of DidCreationProof(publicKey,
+ * chainId) in the domain (name '0x15BE', version '1', the diamond), with the key
+ * exactly as received (ISBECORE-593). did-gen prints the 65-byte 0x04 form but may sign the
+ * 64-byte X||Y form, so the key is sent in whichever form the proof was made for.
  */
-function proofPublicKey(publicKey: string, proof: string): string {
+function proofPublicKey(
+    publicKey: string,
+    proof: string,
+    chainId: bigint,
+    diamond: string
+): string {
     const uncompressed = ethers.SigningKey.computePublicKey(publicKey, false)
     const address = ethers.computeAddress(uncompressed)
     const bare = `0x${uncompressed.slice(4)}`
+    const domain = { name: '0x15BE', version: '1', verifyingContract: diamond }
+    const types = {
+        DidCreationProof: [
+            { name: 'publicKey', type: 'bytes' },
+            { name: 'chainId', type: 'uint256' },
+        ],
+    }
     for (const candidate of [bare, uncompressed]) {
-        const digest = ethers.keccak256(candidate)
-        for (const message of [
-            digest,
-            ethers.hashMessage(ethers.getBytes(digest)),
-        ]) {
-            if (ethers.recoverAddress(message, proof) === address)
-                return candidate
-        }
+        const digest = ethers.TypedDataEncoder.hash(domain, types, {
+            publicKey: candidate,
+            chainId,
+        })
+        if (ethers.recoverAddress(digest, proof) === address) return candidate
     }
     throw new Error(
-        'ENTITY_PROOF was not signed by the key of ENTITY_PUBLIC_KEY'
+        'ENTITY_PROOF is not the DID creation proof of ENTITY_PUBLIC_KEY for this network and diamond'
     )
 }
 

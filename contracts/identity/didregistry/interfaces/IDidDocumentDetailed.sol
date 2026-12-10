@@ -249,7 +249,10 @@ interface IDidDocumentDetailed {
      * @param did The decentralised identifier string to register
      * @param baseDocument The base JSON-LD document content containing DID metadata
      * @param vMethodId The unique identifier for the initial verification method
-     * @param proof The cryptographic proof to validate against public key and DID
+     * @param proof The cryptographic proof to validate against public key and DID.
+     *        It is the EIP-712 signature, made with the key of publicKey, over
+     *        DidCreationProof(publicKey, chainId) in the domain (name '0x15BE', version '1',
+     *        the diamond), so it is only valid on this network and contract.
      * @param publicKey The public key bytes for cryptographic verification
      * @param ellipticType The elliptic curve algorithm for the verification method
      * @param notBefore Unix timestamp when the verification method becomes valid
@@ -278,7 +281,10 @@ interface IDidDocumentDetailed {
      * @param did The decentralised identifier string to register
      * @param baseDocument The base JSON-LD document content containing DID metadata
      * @param vMethodId The unique identifier for the initial verification method
-     * @param proof The cryptographic proof that derives the DID (prevents vanity DIDs)
+     * @param proof The cryptographic proof that derives the DID (prevents vanity DIDs).
+     *        It is the EIP-712 signature, made with the key of publicKey, over
+     *        DidCreationProof(publicKey, chainId) in the domain (name '0x15BE', version '1',
+     *        the diamond), so it is only valid on this network and contract.
      * @param publicKey The public key bytes for cryptographic verification
      * @param ellipticType The elliptic curve algorithm for the verification method
      * @param notBefore Unix timestamp when the verification method becomes valid
