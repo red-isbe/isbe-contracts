@@ -68,6 +68,11 @@ export interface TestContext {
 
 const TEST_VALIDITY_DURATION = 1000000000000000000n
 
+/** Domain of the trust chains created by the tests: keccak256 of its name (ISBECORE-594) */
+export const TEST_DOMAIN = ethers.id('ISBE-TEST')
+/** A second domain, to test that an accreditation of one domain cannot write in another */
+export const OTHER_DOMAIN = ethers.id('ISBE-OTHER')
+
 export const IssuerType = {
     NONE: 0,
     ROOT_TAO: 1,
@@ -250,7 +255,8 @@ export async function deployWithRootTaoFixture(): Promise<
         IssuerType.ROOT_TAO,
         rootTaoRevisionId,
         ZeroHash,
-        ZeroHash
+        ZeroHash,
+        TEST_DOMAIN
     )
 
     return { ...ctx, rootTaoRevisionId }

@@ -44,13 +44,15 @@ abstract contract TrustedIssuersRegistry is
      * @param _revisionId Attribute revision identifier
      * @param _taoDid TAO DID that is creating/authorizing this accreditation (caller's TAO)
      * @param _attributeIdTao Attribute ID for TAO validation
+     * @param _domain Domain of the attribute (see ITrustedIssuersRegistry.setAttributeMetadata)
      */
     function setAttributeMetadata(
         bytes32 _did,
         IssuerType _issuerType,
         bytes32 _revisionId,
         bytes32 _taoDid,
-        bytes32 _attributeIdTao
+        bytes32 _attributeIdTao,
+        bytes32 _domain
     )
         external
         override
@@ -68,7 +70,8 @@ abstract contract TrustedIssuersRegistry is
                 _issuerType,
                 _revisionId,
                 _taoDid,
-                _attributeIdTao
+                _attributeIdTao,
+                _domain
             );
         emit AttributeMetadataSet(
             _did,
@@ -78,7 +81,8 @@ abstract contract TrustedIssuersRegistry is
             _attributeIdTao,
             attributeId,
             newRevisionId,
-            taoHierarchy.rootTaoDid
+            taoHierarchy.rootTaoDid,
+            taoHierarchy.domain
         );
     }
 
