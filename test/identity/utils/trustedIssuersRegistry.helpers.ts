@@ -18,7 +18,11 @@ import {
     ZeroHash,
 } from 'ethers'
 import { TrustedIssuersRegistryFacetInterface } from '../../../typechain-types/contracts/identity/trustedissuersregistry/TrustedIssuersRegistryFacet'
-import { TestContext, IssuerType } from './trustedIssuersRegistry.fixtures'
+import {
+    TestContext,
+    IssuerType,
+    TEST_DOMAIN,
+} from './trustedIssuersRegistry.fixtures'
 import { randomBytes32 } from '../../support'
 
 // ============================================================================
@@ -34,6 +38,7 @@ export interface AttributeMetadataSetEvent {
     attributeId: string
     newRevisionId: string
     rootTaoDid: string
+    domain: string
 }
 
 export interface AddAttributeRevisionEvent {
@@ -165,7 +170,8 @@ export class TrustedIssuerTestBuilder {
             IssuerType.ROOT_TAO,
             revisionId,
             ZeroHash,
-            ZeroHash
+            ZeroHash,
+            TEST_DOMAIN
         )
         return revisionId
     }
@@ -190,7 +196,8 @@ export class TrustedIssuerTestBuilder {
             IssuerType.TAO,
             revisionId,
             parentTaoDid,
-            parentRevisionId
+            parentRevisionId,
+            TEST_DOMAIN
         )
         return revisionId
     }
@@ -215,7 +222,8 @@ export class TrustedIssuerTestBuilder {
             IssuerType.TI,
             revisionId,
             taoDid,
-            taoRevisionId
+            taoRevisionId,
+            TEST_DOMAIN
         )
         return revisionId
     }
