@@ -97,7 +97,8 @@ struct Entity {
  * @param taoDid The TAO DID that validates this attribute
  * @param rootTaoDid The root TAO in the trust chain
  * @param lastRevisionIdTao Latest revision of TAO's attribute
- * @param domain Domain of the attribute: the one given for a ROOT_TAO, the TAO's otherwise
+ * @param domain Domain of the authorising accreditation (the given one for a ROOT_TAO, the
+ *        TAO's otherwise; zero if it has none) and, after _checkDomain, the one to store
  */
 struct TaoHierarchy {
     bytes32 taoDid;
