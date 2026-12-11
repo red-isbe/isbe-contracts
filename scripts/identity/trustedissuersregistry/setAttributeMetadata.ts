@@ -132,7 +132,11 @@ async function setAttributeMetadataWithRawTransaction(
         txResponse = await signatureProvider.sendTransaction({
             to: diamond,
             data: functionData,
-            gasLimit: 200000n, // Reasonable gas limit for pause
+            gasLimit: await estimateGasLimit(
+                signatureProvider,
+                diamond,
+                functionData
+            ),
         })
 
         console.log(`   🔗 Transaction submitted: ${txResponse.hash}`)
@@ -185,4 +189,22 @@ async function setAttributeMetadataWithRawTransaction(
         rootTaoDid: attributeMetadataSetEvent.args.rootTaoDid,
         domain: attributeMetadataSetEvent.args.domain,
     }
+}
+
+/**
+ * Gas limit for the raw transaction: the estimate plus a 20 % margin. A fixed cap
+ * falls short of setAttributeMetadata, whose cost depends on the accreditation chain.
+ */
+async function estimateGasLimit(
+    signatureProvider: ISignatureProvider,
+    to: string,
+    data: string
+): Promise<bigint> {
+    const { ethers } = await import('hardhat')
+    const estimate = await ethers.provider.estimateGas({
+        from: await signatureProvider.getAddress(),
+        to,
+        data,
+    })
+    return (estimate * 12n) / 10n
 }

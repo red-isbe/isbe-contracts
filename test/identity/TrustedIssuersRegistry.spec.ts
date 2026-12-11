@@ -11,7 +11,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ----------------------------------------------------------------------------------- */
 import { expect } from 'chai'
-import { sha256, ZeroHash } from 'ethers'
+import { AbiCoder, keccak256, sha256, toQuantity, ZeroHash } from 'ethers'
+import { network } from 'hardhat'
 import { loadFixture } from '@nomicfoundation/hardhat-network-helpers'
 import { randomBytes32 } from '../support'
 import { TRUSTED_ISSUERS_REGISTRY_RESOLVER_KEY } from '../../utils/constants'
@@ -1676,6 +1677,137 @@ describe('TrustedIssuersRegistry', () => {
                 )
             expect(latest.attribData).to.equal('0xbeef')
             expect(latest.domain).to.equal(OTHER_DOMAIN)
+        })
+
+        describe('GIVEN accreditations written before the domain was stored', () => {
+            // Storage of the TIR (_ISSUER_STORAGE_POSITION): attributeMetadataStore is the
+            // third member of Issuers and domain the sixth slot of AttributeMetadata
+            const ISSUER_STORAGE_POSITION =
+                0x68cda611a370aa0f838913dcacf77607f50aaf4928b5c181b28a027aee7c4500n
+            const ATTRIBUTE_METADATA_STORE_SLOT = ISSUER_STORAGE_POSITION + 2n
+            const DOMAIN_OFFSET = 5n
+
+            /** Leaves a revision as it was before the upgrade: without domain */
+            const clearDomain = async (
+                ctx: Awaited<ReturnType<typeof deployWithDidsFixture>>,
+                revisionId: string
+            ) => {
+                const base = BigInt(
+                    keccak256(
+                        AbiCoder.defaultAbiCoder().encode(
+                            ['bytes32', 'uint256'],
+                            [revisionId, ATTRIBUTE_METADATA_STORE_SLOT]
+                        )
+                    )
+                )
+                await network.provider.send('hardhat_setStorageAt', [
+                    await ctx.trustedIssuersRegistry.getAddress(),
+                    toQuantity(base + DOMAIN_OFFSET),
+                    ZeroHash,
+                ])
+            }
+
+            it('GIVEN a legacy ROOT_TAO WHEN its holder accredits a TAO THEN it works and the TAO takes the given domain', async () => {
+                const ctx = await loadFixture(deployWithDidsFixture)
+                const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
+                await clearDomain(ctx, rootTao)
+                expect(
+                    (
+                        await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                            ctx.bobDid,
+                            rootTao
+                        )
+                    ).domain
+                ).to.equal(ZeroHash)
+
+                const taoId = randomBytes32()
+                await ctx.trustedIssuersRegistry
+                    .connect(ctx.bob)
+                    .setAttributeMetadata(
+                        ctx.aliceDid,
+                        IssuerType.TAO,
+                        taoId,
+                        ctx.bobDid,
+                        rootTao,
+                        OTHER_DOMAIN
+                    )
+
+                const tao =
+                    await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                        ctx.aliceDid,
+                        taoId
+                    )
+                expect(tao.issuerType).to.equal(IssuerType.TAO)
+                expect(tao.domain).to.equal(OTHER_DOMAIN)
+            })
+
+            it('GIVEN a legacy TAO and a legacy TI under it WHEN the TAO revokes the TI THEN it is revoked and the TI takes the domain', async () => {
+                const ctx = await loadFixture(deployWithDidsFixture)
+                const rootTao = await setRootTao(ctx, ctx.adminDid, TEST_DOMAIN)
+                const bobTao = randomBytes32()
+                await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                    ctx.bobDid,
+                    IssuerType.TAO,
+                    bobTao,
+                    ctx.adminDid,
+                    rootTao,
+                    TEST_DOMAIN
+                )
+                const bob = ctx.trustedIssuersRegistry.connect(ctx.bob)
+                const aliceTi = randomBytes32()
+                await bob.setAttributeMetadata(
+                    ctx.aliceDid,
+                    IssuerType.TI,
+                    aliceTi,
+                    ctx.bobDid,
+                    bobTao,
+                    TEST_DOMAIN
+                )
+                await clearDomain(ctx, rootTao)
+                await clearDomain(ctx, bobTao)
+                await clearDomain(ctx, aliceTi)
+
+                await expect(
+                    bob.setAttributeMetadata(
+                        ctx.aliceDid,
+                        IssuerType.REVOKED,
+                        aliceTi,
+                        ctx.bobDid,
+                        bobTao,
+                        TEST_DOMAIN
+                    )
+                ).to.not.be.reverted
+
+                const ti =
+                    await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                        ctx.aliceDid,
+                        aliceTi
+                    )
+                expect(ti.issuerType).to.equal(IssuerType.REVOKED)
+                expect(ti.domain).to.equal(TEST_DOMAIN)
+            })
+
+            it('GIVEN a legacy TAO WHEN it accredits with a zero domain THEN it fails with InvalidDomain', async () => {
+                const ctx = await loadFixture(deployWithDidsFixture)
+                const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
+                await clearDomain(ctx, rootTao)
+
+                await expect(
+                    ctx.trustedIssuersRegistry
+                        .connect(ctx.bob)
+                        .setAttributeMetadata(
+                            ctx.aliceDid,
+                            IssuerType.TAO,
+                            randomBytes32(),
+                            ctx.bobDid,
+                            rootTao,
+                            ZeroHash
+                        )
+                ).to.be.revertedWithCustomError(
+                    ctx.trustedIssuersRegistryFacet,
+                    'InvalidDomain'
+                )
+            })
         })
     })
 })

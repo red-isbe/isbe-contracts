@@ -577,8 +577,9 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
      * @param _attributeIdTao Attribute ID for TAO validation
      * @param _domain Domain given in the call
      * @return taoInfo Resolved TAO hierarchy information. Its domain is the TAO
-     *         accreditation's, or the given one for a ROOT_TAO or when there is no TAO
-     *         accreditation (which only the admin is allowed).
+     *         accreditation's, or the given one for a ROOT_TAO, when there is no TAO
+     *         accreditation (which only the admin is allowed) or when the TAO
+     *         accreditation predates the domain (zero).
      */
     function _resolveTaoHierarchy(
         Issuers storage $,
@@ -609,9 +610,13 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
             taoInfo.lastRevisionIdTao
         ];
         taoInfo.rootTaoDid = taoMetadata.rootTaoDid;
-        // Without a TAO accreditation (only the admin gets past _checkEligibility then)
-        // the domain is the given one; otherwise it is the TAO accreditation's
-        taoInfo.domain = taoInfo.lastRevisionIdTao == bytes32(0)
+        // The domain is the TAO accreditation's. The given one is used without a TAO
+        // accreditation (only the admin gets past _checkEligibility then) and when the
+        // TAO accreditation was written before the domain was stored (zero): otherwise
+        // a chain created before the upgrade could not accredit or revoke anything
+        // under it until the admin re-revised it from the top.
+        taoInfo.domain = taoInfo.lastRevisionIdTao == bytes32(0) ||
+            taoMetadata.domain == bytes32(0)
             ? _domain
             : taoMetadata.domain;
     }
