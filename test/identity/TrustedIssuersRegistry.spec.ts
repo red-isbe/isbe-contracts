@@ -1764,6 +1764,57 @@ describe('TrustedIssuersRegistry', () => {
                 expect(tao.domain).to.equal(OTHER_DOMAIN)
             })
 
+            it('GIVEN an accreditation with a domain under a legacy ROOT_TAO WHEN the ROOT_TAO holder revokes it THEN it must give that domain and the domain is kept', async () => {
+                const ctx = await loadFixture(deployWithDidsFixture)
+                const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
+                await clearDomain(ctx, rootTao)
+                // Only the admin can give a domain under a ROOT_TAO without one
+                const aliceTao = randomBytes32()
+                await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                    ctx.aliceDid,
+                    IssuerType.TAO,
+                    aliceTao,
+                    ctx.bobDid,
+                    rootTao,
+                    OTHER_DOMAIN
+                )
+                const bob = ctx.trustedIssuersRegistry.connect(ctx.bob)
+
+                await expect(
+                    bob.setAttributeMetadata(
+                        ctx.aliceDid,
+                        IssuerType.REVOKED,
+                        aliceTao,
+                        ctx.bobDid,
+                        rootTao,
+                        TEST_DOMAIN
+                    )
+                )
+                    .to.be.revertedWithCustomError(
+                        ctx.trustedIssuersRegistryFacet,
+                        'DomainMismatch'
+                    )
+                    .withArgs(TEST_DOMAIN, OTHER_DOMAIN)
+
+                await expect(
+                    bob.setAttributeMetadata(
+                        ctx.aliceDid,
+                        IssuerType.REVOKED,
+                        aliceTao,
+                        ctx.bobDid,
+                        rootTao,
+                        OTHER_DOMAIN
+                    )
+                ).to.not.be.reverted
+                const tao =
+                    await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                        ctx.aliceDid,
+                        aliceTao
+                    )
+                expect(tao.issuerType).to.equal(IssuerType.REVOKED)
+                expect(tao.domain).to.equal(OTHER_DOMAIN)
+            })
+
             it('GIVEN a legacy TAO that accredits in a foreign domain WHEN its RTAO gets a domain THEN the RTAO can still revoke the accreditation', async () => {
                 const ctx = await loadFixture(deployWithDidsFixture)
                 const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
