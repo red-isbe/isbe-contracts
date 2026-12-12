@@ -435,8 +435,13 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
 
     /**
      * @notice Gets attribute details by revision
+     * @dev Returns an empty struct when the DID, the attribute or the revision does not
+     *      exist, or when the revision belongs to another attribute of the DID
+     *      (ISBECORE-595). The attribute can be identified by any of its revisions, as in
+     *      _getLatestRevisionAttributeId. The result carries the identifier of the attribute
+     *      (its first revision) and the one of the revision returned (ISBECORE-601).
      * @param _did Issuer DID
-     * @param _attributeId Attribute identifier
+     * @param _attributeId Attribute identifier (or any of its revisions)
      * @param _revisionId Revision identifier
      * @return attribute_ Attribute details by revision
      */
@@ -447,26 +452,30 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
     ) internal view returns (Attribute memory attribute_) {
         Issuers storage $ = _issuerStorage();
         Entity storage entity = $.issuerStore[_did];
-        if (
-            entity.attributes.length == 0 ||
-            $.attributeMetadataStore[_attributeId].did != _did
-        ) return attribute_;
+        AttributeMetadata storage requestedMetadata = $.attributeMetadataStore[
+            _attributeId
+        ];
+        if (entity.attributes.length == 0 || requestedMetadata.did != _did)
+            return attribute_;
 
-        // retrieve first the did and attrId (firstHash of attribute)
         AttributeMetadata storage attributeMetadata = $.attributeMetadataStore[
             _revisionId
         ];
-        if (attributeMetadata.did != _did) return attribute_;
+        // The revision must exist for the DID and belong to the requested attribute
+        if (
+            attributeMetadata.did != _did ||
+            attributeMetadata.attributeId != requestedMetadata.attributeId
+        ) return attribute_;
 
-        // retrieve the issuer and the attribute detail
         attribute_ = _buildAttribute(
             attributeMetadata.did,
-            _revisionId,
+            attributeMetadata.attributeId,
             entity.revisions[_revisionId],
             attributeMetadata.taoDid,
             attributeMetadata.rootTaoDid,
             attributeMetadata.issuerType,
-            attributeMetadata.domain
+            attributeMetadata.domain,
+            _revisionId
         );
     }
 

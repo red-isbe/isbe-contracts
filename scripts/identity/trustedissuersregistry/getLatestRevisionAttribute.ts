@@ -26,6 +26,7 @@ export async function getLatestRevisionAttribute(
     rootTao: string
     issuerType: bigint // Assuming IssuerType is a numeric enum or similar
     domain: string
+    revisionId: string
 }> {
     const trustedIssuersRegistry = await getTrustedIssuersRegistry(
         diamond,
@@ -45,5 +46,6 @@ export async function getLatestRevisionAttribute(
         rootTao: result.rootTao,
         issuerType: result.issuerType,
         domain: result.domain,
+        revisionId: result.revisionId,
     }
 }
