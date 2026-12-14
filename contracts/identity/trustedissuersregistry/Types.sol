@@ -61,12 +61,14 @@ struct AttributeMetadata {
 /**
  * @notice Structure representing issuer attribute data
  * @param did Issuer's decentralised identifier
- * @param attributeId Unique attribute identifier
+ * @param attributeId Identifier of the attribute (its first revision), whatever revision is
+ *        returned
  * @param attribData Attribute value data
  * @param tao Validating TAO DID
  * @param rootTao Root TAO reference
  * @param issuerType Type of issuer entity
  * @param domain Domain of the accreditation (zero in entries written before it was stored)
+ * @param revisionId Identifier of the revision returned (ISBECORE-601)
  */
 struct Attribute {
     bytes32 did;
@@ -76,6 +78,7 @@ struct Attribute {
     bytes32 rootTao;
     IssuerType issuerType;
     bytes32 domain;
+    bytes32 revisionId;
 }
 
 /**
@@ -114,7 +117,8 @@ function _buildAttribute(
     bytes32 _tao,
     bytes32 _rootTao,
     IssuerType _issuerType,
-    bytes32 _domain
+    bytes32 _domain,
+    bytes32 _revisionId
 ) pure returns (Attribute memory attribute_) {
     attribute_ = Attribute({
         did: _did,
@@ -123,7 +127,8 @@ function _buildAttribute(
         tao: _tao,
         rootTao: _rootTao,
         issuerType: _issuerType,
-        domain: _domain
+        domain: _domain,
+        revisionId: _revisionId
     });
 }
 

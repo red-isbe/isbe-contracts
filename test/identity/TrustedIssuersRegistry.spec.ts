@@ -1310,7 +1310,7 @@ describe('TrustedIssuersRegistry', () => {
                 expect(attr.did).to.equal(ZeroHash) // Empty struct
             })
 
-            it.skip('returns empty struct when revisionId belongs to another attribute of the same DID', async () => {
+            it('returns empty struct when revisionId belongs to another attribute of the same DID (ISBECORE-595)', async () => {
                 const ctx = await loadFixture(deployWithDidsFixture)
                 const builder = new TrustedIssuerTestBuilder(ctx)
 
@@ -1369,6 +1369,86 @@ describe('TrustedIssuersRegistry', () => {
                     )
 
                 expect(attr.did).to.equal(ZeroHash) // Empty struct
+            })
+        })
+
+        describe('attribute and revision identifiers (ISBECORE-601)', () => {
+            /** Attribute A1 of the admin with the revisions A1, R1 and R2 */
+            const attributeWithRevisions = async () => {
+                const ctx = await loadFixture(deployWithDidsFixture)
+                const builder = new TrustedIssuerTestBuilder(ctx)
+                const a1 = await builder.createTi(
+                    ctx.adminDid,
+                    ZeroHash,
+                    ZeroHash
+                )
+                const r1 = await builder.addAttributeData(
+                    ctx.adminDid,
+                    a1,
+                    '0x01'
+                )
+                const r2 = await builder.addAttributeData(
+                    ctx.adminDid,
+                    a1,
+                    '0x02'
+                )
+                return { ctx, a1, r1, r2 }
+            }
+
+            it('GIVEN revisions A1, R1 and R2 WHEN querying R2 of A1 THEN it returns attribute A1 and revision R2', async () => {
+                const { ctx, a1, r2 } = await attributeWithRevisions()
+
+                const attr =
+                    await ctx.trustedIssuersRegistry.getRevisionAttribute(
+                        ctx.adminDid,
+                        a1,
+                        r2
+                    )
+
+                expect(attr.attributeId).to.equal(a1)
+                expect(attr.revisionId).to.equal(r2)
+                expect(attr.attribData).to.equal('0x02')
+            })
+
+            it('GIVEN revisions A1, R1 and R2 WHEN querying the latest revision of A1 THEN it returns attribute A1 and revision R2', async () => {
+                const { ctx, a1, r2 } = await attributeWithRevisions()
+
+                const attr =
+                    await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                        ctx.adminDid,
+                        a1
+                    )
+
+                expect(attr.attributeId).to.equal(a1)
+                expect(attr.revisionId).to.equal(r2)
+            })
+
+            it('GIVEN an attribute A1 WHEN querying revision A1 of A1 THEN it returns attribute A1 and revision A1', async () => {
+                const { ctx, a1 } = await attributeWithRevisions()
+
+                const attr =
+                    await ctx.trustedIssuersRegistry.getRevisionAttribute(
+                        ctx.adminDid,
+                        a1,
+                        a1
+                    )
+
+                expect(attr.attributeId).to.equal(a1)
+                expect(attr.revisionId).to.equal(a1)
+            })
+
+            it('GIVEN revisions A1, R1 and R2 WHEN the attribute is identified by R1 THEN R2 is still found as a revision of A1', async () => {
+                const { ctx, a1, r1, r2 } = await attributeWithRevisions()
+
+                const attr =
+                    await ctx.trustedIssuersRegistry.getRevisionAttribute(
+                        ctx.adminDid,
+                        r1,
+                        r2
+                    )
+
+                expect(attr.attributeId).to.equal(a1)
+                expect(attr.revisionId).to.equal(r2)
             })
         })
 
