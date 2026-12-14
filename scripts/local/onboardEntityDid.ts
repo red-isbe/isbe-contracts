@@ -23,8 +23,8 @@ limitations under the License.
  *      entity. The entity DID gets no extra verification method: the gateway acts as a
  *      service the entity controls. SERVICE_ENDPOINT, when set, is published in the service
  *      document; nothing else (no PDFs) is published.
- *      By default step 3 is left out so it can be done by hand (isbe-stamp setup, step 3);
- *      the script then prints the founder address and DID it needs.
+ *      By default step 3 is left out so it can be done by hand (ISBE Proof, isbe-proof:
+ *      setup assistant, step 3); the script then prints the founder address and DID it needs.
  * Every step is skipped when already done, so the script can be rerun safely.
  * Refuses to run against an RPC that is not local.
  *
@@ -183,7 +183,7 @@ async function main() {
             `FOUNDER_BALANCE=${ethers.formatEther(await ethers.provider.getBalance(founder.address))} ETH`
         )
         console.log(
-            '\nService DID not registered: do step 3 of the isbe-stamp setup by hand' +
+            '\nService DID not registered: do step 3 of the ISBE Proof setup assistant by hand' +
                 ' (or rerun with REGISTER_SERVICE_DID=1 DOCKER_PUBLIC_KEY=0x04...).'
         )
         return
