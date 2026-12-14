@@ -590,9 +590,11 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
      * @param _taoDid Provided TAO DID (ignored for ROOT_TAO)
      * @param _attributeIdTao Attribute ID for TAO validation
      * @param _domain Domain given in the call
-     * @return taoInfo Resolved TAO hierarchy information. Its domain is the given one for
-     *         a ROOT_TAO and the TAO accreditation's otherwise: zero when there is no TAO
-     *         accreditation or it was written before the domain was stored.
+     * @return taoInfo Resolved TAO hierarchy information. Its domain is the one the
+     *         attribute must have: the given one for a ROOT_TAO or when there is no TAO
+     *         accreditation (which only the admin gets past _checkEligibility with), and
+     *         the TAO accreditation's otherwise (zero if it was written before the domain
+     *         was stored).
      */
     function _resolveTaoHierarchy(
         Issuers storage $,
@@ -623,32 +625,25 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
             taoInfo.lastRevisionIdTao
         ];
         taoInfo.rootTaoDid = taoMetadata.rootTaoDid;
-        // Zero when there is no TAO accreditation or it predates the domain:
-        // _checkDomain decides then
-        taoInfo.domain = taoMetadata.domain;
+        // Without a TAO accreditation there is no parent domain to inherit
+        taoInfo.domain = taoInfo.lastRevisionIdTao == bytes32(0)
+            ? _domain
+            : taoMetadata.domain;
     }
 
     /**
      * @notice Checks the domain of a setAttributeMetadata call and returns the domain to
      *         store (ISBECORE-594, bug 3.2.7)
-     * @dev The given domain must not be zero. When the authorising accreditation has a
-     *      domain (the given one for a ROOT_TAO, the TAO's otherwise) the given domain must
-     *      be it, so an accreditation of one domain cannot be used to write in another, even
-     *      by the admin. An existing attribute cannot change domain; one written before the
-     *      domain was stored (zero) takes the domain of its first new revision.
-     *
-     *      When the authorising TAO accreditation has no domain (written before the domain
-     *      was stored, or missing, which only the admin gets past _checkEligibility with):
-     *      - the admin assigns the given domain, which is how a chain is migrated from the
-     *        top down;
-     *      - anyone else cannot assign one: the attribute keeps its current domain (zero
-     *        for a new one) and the given domain must match it when it has one. A chain
-     *        without a domain thus works as before the upgrade, but cannot create
-     *        attributes in a domain that the chain above may not hold, which its RTAO
-     *        could then not revoke.
+     * @dev One rule for everyone, the admin included: the attribute has the domain of the
+     *      accreditation that authorises it (the given one for a ROOT_TAO, the parent TAO
+     *      accreditation's otherwise), so an accreditation of one domain cannot be used to
+     *      write in another. A parent without a domain (written before the domain was
+     *      stored) cannot authorise anything until its own chain gets a domain, from the
+     *      ROOT_TAO down. An existing attribute cannot change domain; one written before
+     *      the domain was stored (zero) takes the domain of its first new revision.
      * @param $ Storage reference to issuer registry
      * @param _domain Domain given in the call
-     * @param _authorisedDomain Domain of the authorising accreditation (zero if none)
+     * @param _authorisedDomain Domain the attribute must have (see _resolveTaoHierarchy)
      * @param _lastRevisionId Last revision of the attribute (itself when it is new)
      * @return domain_ Domain to store in the new revision
      */
@@ -659,26 +654,13 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
         bytes32 _lastRevisionId
     ) private view returns (bytes32 domain_) {
         require(_domain != bytes32(0), ITrustedIssuersRegistry.InvalidDomain());
+        require(
+            _domain == _authorisedDomain,
+            ITrustedIssuersRegistry.DomainMismatch(_domain, _authorisedDomain)
+        );
         bytes32 currentDomain = $
             .attributeMetadataStore[_lastRevisionId]
             .domain;
-        if (
-            _authorisedDomain == bytes32(0) &&
-            !_hasRole(_TRUSTED_ISSUERS_REGISTRY_ROLE, _msgSender())
-        ) {
-            require(
-                currentDomain == bytes32(0) || currentDomain == _domain,
-                ITrustedIssuersRegistry.DomainMismatch(_domain, currentDomain)
-            );
-            return currentDomain;
-        }
-        bytes32 expected = _authorisedDomain == bytes32(0)
-            ? _domain
-            : _authorisedDomain;
-        require(
-            _domain == expected,
-            ITrustedIssuersRegistry.DomainMismatch(_domain, expected)
-        );
         require(
             currentDomain == bytes32(0) || currentDomain == _domain,
             ITrustedIssuersRegistry.DomainMismatch(_domain, currentDomain)

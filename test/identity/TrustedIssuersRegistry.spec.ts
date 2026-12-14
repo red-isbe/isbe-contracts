@@ -1787,181 +1787,53 @@ describe('TrustedIssuersRegistry', () => {
                 ])
             }
 
-            it('GIVEN a legacy ROOT_TAO WHEN its holder accredits a TAO THEN it works but the TAO gets no domain', async () => {
+            it('GIVEN a legacy ROOT_TAO WHEN its holder accredits a TAO THEN it fails with DomainMismatch', async () => {
                 const ctx = await loadFixture(deployWithDidsFixture)
                 const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
                 await clearDomain(ctx, rootTao)
-                expect(
-                    (
-                        await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
-                            ctx.bobDid,
-                            rootTao
-                        )
-                    ).domain
-                ).to.equal(ZeroHash)
 
-                const taoId = randomBytes32()
-                await ctx.trustedIssuersRegistry
-                    .connect(ctx.bob)
-                    .setAttributeMetadata(
+                await expect(
+                    ctx.trustedIssuersRegistry
+                        .connect(ctx.bob)
+                        .setAttributeMetadata(
+                            ctx.aliceDid,
+                            IssuerType.TAO,
+                            randomBytes32(),
+                            ctx.bobDid,
+                            rootTao,
+                            OTHER_DOMAIN
+                        )
+                )
+                    .to.be.revertedWithCustomError(
+                        ctx.trustedIssuersRegistryFacet,
+                        'DomainMismatch'
+                    )
+                    .withArgs(OTHER_DOMAIN, ZeroHash)
+            })
+
+            it('GIVEN a legacy ROOT_TAO WHEN the admin accredits a TAO under it THEN it fails with DomainMismatch too', async () => {
+                const ctx = await loadFixture(deployWithDidsFixture)
+                const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
+                await clearDomain(ctx, rootTao)
+
+                await expect(
+                    ctx.trustedIssuersRegistry.setAttributeMetadata(
                         ctx.aliceDid,
                         IssuerType.TAO,
-                        taoId,
+                        randomBytes32(),
                         ctx.bobDid,
                         rootTao,
                         OTHER_DOMAIN
-                    )
-
-                const tao =
-                    await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
-                        ctx.aliceDid,
-                        taoId
-                    )
-                expect(tao.issuerType).to.equal(IssuerType.TAO)
-                expect(tao.domain).to.equal(ZeroHash)
-            })
-
-            it('GIVEN a legacy ROOT_TAO WHEN the admin accredits a TAO under it THEN the TAO takes the given domain', async () => {
-                const ctx = await loadFixture(deployWithDidsFixture)
-                const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
-                await clearDomain(ctx, rootTao)
-
-                const taoId = randomBytes32()
-                await ctx.trustedIssuersRegistry.setAttributeMetadata(
-                    ctx.aliceDid,
-                    IssuerType.TAO,
-                    taoId,
-                    ctx.bobDid,
-                    rootTao,
-                    OTHER_DOMAIN
-                )
-
-                const tao =
-                    await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
-                        ctx.aliceDid,
-                        taoId
-                    )
-                expect(tao.domain).to.equal(OTHER_DOMAIN)
-            })
-
-            it('GIVEN an accreditation with a domain under a legacy ROOT_TAO WHEN the ROOT_TAO holder revokes it THEN it must give that domain and the domain is kept', async () => {
-                const ctx = await loadFixture(deployWithDidsFixture)
-                const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
-                await clearDomain(ctx, rootTao)
-                // Only the admin can give a domain under a ROOT_TAO without one
-                const aliceTao = randomBytes32()
-                await ctx.trustedIssuersRegistry.setAttributeMetadata(
-                    ctx.aliceDid,
-                    IssuerType.TAO,
-                    aliceTao,
-                    ctx.bobDid,
-                    rootTao,
-                    OTHER_DOMAIN
-                )
-                const bob = ctx.trustedIssuersRegistry.connect(ctx.bob)
-
-                await expect(
-                    bob.setAttributeMetadata(
-                        ctx.aliceDid,
-                        IssuerType.REVOKED,
-                        aliceTao,
-                        ctx.bobDid,
-                        rootTao,
-                        TEST_DOMAIN
                     )
                 )
                     .to.be.revertedWithCustomError(
                         ctx.trustedIssuersRegistryFacet,
                         'DomainMismatch'
                     )
-                    .withArgs(TEST_DOMAIN, OTHER_DOMAIN)
-
-                await expect(
-                    bob.setAttributeMetadata(
-                        ctx.aliceDid,
-                        IssuerType.REVOKED,
-                        aliceTao,
-                        ctx.bobDid,
-                        rootTao,
-                        OTHER_DOMAIN
-                    )
-                ).to.not.be.reverted
-                const tao =
-                    await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
-                        ctx.aliceDid,
-                        aliceTao
-                    )
-                expect(tao.issuerType).to.equal(IssuerType.REVOKED)
-                expect(tao.domain).to.equal(OTHER_DOMAIN)
+                    .withArgs(OTHER_DOMAIN, ZeroHash)
             })
 
-            it('GIVEN a legacy TAO that accredits in a foreign domain WHEN its RTAO gets a domain THEN the RTAO can still revoke the accreditation', async () => {
-                const ctx = await loadFixture(deployWithDidsFixture)
-                const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
-                const aliceTao = randomBytes32()
-                const bob = ctx.trustedIssuersRegistry.connect(ctx.bob)
-                await bob.setAttributeMetadata(
-                    ctx.aliceDid,
-                    IssuerType.TAO,
-                    aliceTao,
-                    ctx.bobDid,
-                    rootTao,
-                    TEST_DOMAIN
-                )
-                await clearDomain(ctx, rootTao)
-                await clearDomain(ctx, aliceTao)
-
-                // The legacy TAO tries to accredit in another domain: no domain is stored
-                const adminTi = randomBytes32()
-                await ctx.trustedIssuersRegistry
-                    .connect(ctx.alice)
-                    .setAttributeMetadata(
-                        ctx.adminDid,
-                        IssuerType.TI,
-                        adminTi,
-                        ctx.aliceDid,
-                        aliceTao,
-                        OTHER_DOMAIN
-                    )
-                expect(
-                    (
-                        await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
-                            ctx.adminDid,
-                            adminTi
-                        )
-                    ).domain
-                ).to.equal(ZeroHash)
-
-                // The admin migrates the RTAO to its domain
-                await ctx.trustedIssuersRegistry.setAttributeMetadata(
-                    ctx.bobDid,
-                    IssuerType.ROOT_TAO,
-                    rootTao,
-                    ZeroHash,
-                    ZeroHash,
-                    TEST_DOMAIN
-                )
-
-                await expect(
-                    bob.setAttributeMetadata(
-                        ctx.adminDid,
-                        IssuerType.REVOKED,
-                        adminTi,
-                        ctx.bobDid,
-                        rootTao,
-                        TEST_DOMAIN
-                    )
-                ).to.not.be.reverted
-                const ti =
-                    await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
-                        ctx.adminDid,
-                        adminTi
-                    )
-                expect(ti.issuerType).to.equal(IssuerType.REVOKED)
-                expect(ti.domain).to.equal(TEST_DOMAIN)
-            })
-
-            it('GIVEN a legacy TAO and a legacy TI under it WHEN the TAO revokes the TI THEN it is revoked and the TI keeps no domain', async () => {
+            it('GIVEN a legacy chain WHEN it gets a domain from the ROOT_TAO down THEN the TAO can revoke its TI again and the TI takes the domain', async () => {
                 const ctx = await loadFixture(deployWithDidsFixture)
                 const rootTao = await setRootTao(ctx, ctx.adminDid, TEST_DOMAIN)
                 const bobTao = randomBytes32()
@@ -1986,8 +1858,7 @@ describe('TrustedIssuersRegistry', () => {
                 await clearDomain(ctx, rootTao)
                 await clearDomain(ctx, bobTao)
                 await clearDomain(ctx, aliceTi)
-
-                await expect(
+                const revokeTi = () =>
                     bob.setAttributeMetadata(
                         ctx.aliceDid,
                         IssuerType.REVOKED,
@@ -1996,15 +1867,41 @@ describe('TrustedIssuersRegistry', () => {
                         bobTao,
                         TEST_DOMAIN
                     )
-                ).to.not.be.reverted
 
+                // Without a domain in the chain nothing can be done under it
+                await expect(revokeTi())
+                    .to.be.revertedWithCustomError(
+                        ctx.trustedIssuersRegistryFacet,
+                        'DomainMismatch'
+                    )
+                    .withArgs(TEST_DOMAIN, ZeroHash)
+
+                // Migration from the top down: the ROOT_TAO, then the TAO under it
+                await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                    ctx.adminDid,
+                    IssuerType.ROOT_TAO,
+                    rootTao,
+                    ZeroHash,
+                    ZeroHash,
+                    TEST_DOMAIN
+                )
+                await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                    ctx.bobDid,
+                    IssuerType.TAO,
+                    bobTao,
+                    ctx.adminDid,
+                    rootTao,
+                    TEST_DOMAIN
+                )
+
+                await expect(revokeTi()).to.not.be.reverted
                 const ti =
                     await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
                         ctx.aliceDid,
                         aliceTi
                     )
                 expect(ti.issuerType).to.equal(IssuerType.REVOKED)
-                expect(ti.domain).to.equal(ZeroHash)
+                expect(ti.domain).to.equal(TEST_DOMAIN)
             })
 
             it('GIVEN a legacy TAO WHEN it accredits with a zero domain THEN it fails with InvalidDomain', async () => {

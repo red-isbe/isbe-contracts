@@ -159,7 +159,9 @@ interface ITrustedIssuersRegistry {
      * @dev A ROOT_TAO sets the domain of its trust chain; every TAO and TI under it must use
      *      it, and an attribute never changes domain (ISBECORE-594, bug 3.2.7)
      * @param domain Domain given in the call
-     * @param expected Domain of the parent accreditation or of the existing attribute
+     * @param expected Domain of the parent accreditation or of the existing attribute.
+     *        Zero when the parent accreditation has no domain (written before the domain
+     *        was stored): it cannot authorise anything until its chain gets one
      */
     error DomainMismatch(bytes32 domain, bytes32 expected);
 
