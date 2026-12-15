@@ -118,6 +118,9 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
             entity.attributes
         );
 
+        // A revoked accreditation is final, also for the admin (ISBECORE-599)
+        _checkNotRevoked($, _did, attributeId_, lastRevisionId);
+
         // Resolve TAO hierarchy
         taoHierarchy_ = _resolveTaoHierarchy(
             $,
@@ -164,8 +167,15 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
         Issuers storage $ = _issuerStorage();
         $.issuerStore[_did].noAttributesAccepted = false;
 
+        bytes32 lastRevisionId = _getLatestRevisionAttributeId(
+            _did,
+            _attributeId
+        );
+        // A revoked accreditation does not get new data either (ISBECORE-599)
+        _checkNotRevoked($, _did, _attributeId, lastRevisionId);
+
         AttributeMetadata memory lastAttrMetadata = $.attributeMetadataStore[
-            _getLatestRevisionAttributeId(_did, _attributeId)
+            lastRevisionId
         ];
 
         // rellenamos el atributo con los datos asociados
@@ -528,6 +538,27 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
         require(
             isInTrustChain,
             ITrustedIssuersRegistry.SenderIsNotTaoOrRootTaoOf(_did)
+        );
+    }
+
+    /**
+     * @notice Reverts if the last revision of an accreditation is REVOKED
+     * @dev A revocation is final (ISBECORE-599, bug 3.2.2)
+     * @param $ Storage reference to issuer registry
+     * @param _did Issuer DID
+     * @param _attributeId Attribute identifier
+     * @param _lastRevisionId Last revision of the attribute (zero for a new one)
+     */
+    function _checkNotRevoked(
+        Issuers storage $,
+        bytes32 _did,
+        bytes32 _attributeId,
+        bytes32 _lastRevisionId
+    ) private view {
+        require(
+            $.attributeMetadataStore[_lastRevisionId].issuerType !=
+                IssuerType.REVOKED,
+            ITrustedIssuersRegistry.AttributeIsRevoked(_did, _attributeId)
         );
     }
 

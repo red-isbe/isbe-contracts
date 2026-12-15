@@ -508,43 +508,127 @@ describe('TrustedIssuersRegistry', () => {
                 )
             })
 
-            it.skip('does not allow reactivation after revocation', async () => {
-                const ctx = await loadFixture(deployWithDidsFixture)
-                const builder = new TrustedIssuerTestBuilder(ctx)
-
-                const rootTao = await builder.createRootTao(ctx.adminDid)
-                const taoId = await builder.createTao(
-                    ctx.bobDid,
-                    ctx.adminDid,
-                    rootTao
-                )
-
-                await ctx.trustedIssuersRegistry.setAttributeMetadata(
-                    ctx.bobDid,
-                    IssuerType.REVOKED,
-                    taoId,
-                    ctx.adminDid,
-                    rootTao
-                )
-
-                const revokedAccreditation =
-                    await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+            describe('revoked accreditations are final (ISBECORE-599)', () => {
+                // Bob holds a TAO accreditation issued by the admin's ROOT_TAO
+                async function revokedTao() {
+                    const ctx = await loadFixture(deployWithDidsFixture)
+                    const builder = new TrustedIssuerTestBuilder(ctx)
+                    const rootTao = await builder.createRootTao(ctx.adminDid)
+                    const taoId = await builder.createTao(
                         ctx.bobDid,
-                        taoId
+                        ctx.adminDid,
+                        rootTao
                     )
-                expect(revokedAccreditation.issuerType).to.equal(
-                    IssuerType.REVOKED
-                )
-
-                await expect(
-                    ctx.trustedIssuersRegistry.setAttributeMetadata(
+                    await ctx.trustedIssuersRegistry.setAttributeMetadata(
                         ctx.bobDid,
-                        IssuerType.TAO,
+                        IssuerType.REVOKED,
                         taoId,
                         ctx.adminDid,
                         rootTao
                     )
-                ).to.be.reverted
+                    return { ctx, builder, rootTao, taoId }
+                }
+
+                it('GIVEN an active TAO accreditation WHEN its ROOT_TAO changes it to TI THEN the type is updated', async () => {
+                    const ctx = await loadFixture(deployWithDidsFixture)
+                    const builder = new TrustedIssuerTestBuilder(ctx)
+                    const rootTao = await builder.createRootTao(ctx.adminDid)
+                    const taoId = await builder.createTao(
+                        ctx.bobDid,
+                        ctx.adminDid,
+                        rootTao
+                    )
+
+                    await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                        ctx.bobDid,
+                        IssuerType.TI,
+                        taoId,
+                        ctx.adminDid,
+                        rootTao
+                    )
+
+                    const latest =
+                        await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                            ctx.bobDid,
+                            taoId
+                        )
+                    expect(latest.issuerType).to.equal(IssuerType.TI)
+                })
+
+                it('GIVEN a revoked accreditation WHEN the admin changes its type to TI THEN it fails and the accreditation stays revoked', async () => {
+                    const { ctx, rootTao, taoId } = await revokedTao()
+
+                    await expect(
+                        ctx.trustedIssuersRegistry.setAttributeMetadata(
+                            ctx.bobDid,
+                            IssuerType.TI,
+                            taoId,
+                            ctx.adminDid,
+                            rootTao
+                        )
+                    )
+                        .to.be.revertedWithCustomError(
+                            ctx.trustedIssuersRegistryFacet,
+                            'AttributeIsRevoked'
+                        )
+                        .withArgs(ctx.bobDid, taoId)
+
+                    const latest =
+                        await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                            ctx.bobDid,
+                            taoId
+                        )
+                    expect(latest.issuerType).to.equal(IssuerType.REVOKED)
+                })
+
+                it('GIVEN a revoked accreditation WHEN it is revoked again THEN it fails', async () => {
+                    const { ctx, rootTao, taoId } = await revokedTao()
+
+                    await expect(
+                        ctx.trustedIssuersRegistry.setAttributeMetadata(
+                            ctx.bobDid,
+                            IssuerType.REVOKED,
+                            taoId,
+                            ctx.adminDid,
+                            rootTao
+                        )
+                    ).to.be.revertedWithCustomError(
+                        ctx.trustedIssuersRegistryFacet,
+                        'AttributeIsRevoked'
+                    )
+                })
+
+                it('GIVEN a revoked accreditation WHEN its holder adds data THEN it fails', async () => {
+                    const { ctx, taoId } = await revokedTao()
+
+                    await expect(
+                        ctx.trustedIssuersRegistry
+                            .connect(ctx.bob)
+                            .setAttributeData(ctx.bobDid, taoId, '0x1234')
+                    )
+                        .to.be.revertedWithCustomError(
+                            ctx.trustedIssuersRegistryFacet,
+                            'AttributeIsRevoked'
+                        )
+                        .withArgs(ctx.bobDid, taoId)
+                })
+
+                it('GIVEN a revoked accreditation WHEN its ROOT_TAO issues a new one to the same DID THEN the new one is active', async () => {
+                    const { ctx, builder, rootTao } = await revokedTao()
+
+                    const newTaoId = await builder.createTao(
+                        ctx.bobDid,
+                        ctx.adminDid,
+                        rootTao
+                    )
+
+                    const latest =
+                        await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                            ctx.bobDid,
+                            newTaoId
+                        )
+                    expect(latest.issuerType).to.equal(IssuerType.TAO)
+                })
             })
         })
 
