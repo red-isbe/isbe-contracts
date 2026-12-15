@@ -3544,7 +3544,7 @@ describe('DiDRegistry', function () {
                 wallet = fixtures.wallet
             })
 
-            it.skip('GIVEN an R1 method on a K1 network WHEN adding CapabilityInvocation THEN it fails', async () => {
+            it('GIVEN an R1 method on a K1 network WHEN adding CapabilityInvocation THEN it fails (ISBECORE-597)', async () => {
                 const newVMethodId = randomDid()
                 const r1PublicKey = ethers.hexlify(
                     createECDH('prime256v1').generateKeys()
@@ -3565,7 +3565,36 @@ describe('DiDRegistry', function () {
                         notBefore,
                         notAfter
                     )
-                ).to.be.reverted
+                )
+                    .to.be.revertedWithCustomError(
+                        didVerificationRelationshipFacet,
+                        'CapabilityInvocationMustUseNetworkCurve'
+                    )
+                    .withArgs(did, newVMethodId)
+            })
+
+            it('GIVEN an R1 method on a K1 network WHEN adding authentication THEN it is added (ISBECORE-597)', async () => {
+                const newVMethodId = randomDid()
+                const r1PublicKey = ethers.hexlify(
+                    createECDH('prime256v1').generateKeys()
+                )
+                await addVM(
+                    didRegistry,
+                    did,
+                    newVMethodId,
+                    r1PublicKey,
+                    EllipticType.SECP_256_R1
+                )
+
+                await expect(
+                    didRegistry.addVerificationRelationship(
+                        did,
+                        AUTHENTICATION_RELATIONSHIP,
+                        newVMethodId,
+                        notBefore,
+                        notAfter
+                    )
+                ).to.emit(didRegistry, 'VerificationRelationshipAdded')
             })
 
             it.skip('GIVEN a K1 method with an invalid public key WHEN adding CapabilityInvocation THEN it fails', async () => {
