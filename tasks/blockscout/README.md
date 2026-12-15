@@ -50,29 +50,32 @@ archivos de `verify/` sobreviven a `compile` y a `npx hardhat clean`.
 
 ## Ejemplos
 
-### `EvidenceRegistryFacet`
+### `ProofFacet`
 
 ```bash
 npx hardhat blockscout:generate \
-  --contract contracts/evidenceregistry/EvidenceRegistryFacet.sol:EvidenceRegistryFacet
+  --contract contracts/proof/ProofFacet.sol:ProofFacet
 ```
 
 ```
 === Blockscout: Solidity Standard JSON Input ===
 
-Contract:        contracts/evidenceregistry/EvidenceRegistryFacet.sol:EvidenceRegistryFacet
-Build-info:      846e142bfe28d573a80973e823b80aa4 (from artifact)
-Build-info file: .../artifacts/build-info/846e142bfe28d573a80973e823b80aa4.json
+Contract:        contracts/proof/ProofFacet.sol:ProofFacet
+Build-info:      <id> (from artifact)
+Build-info file: .../artifacts/build-info/<id>.json
 Solidity:        v0.8.28+commit.7893614a
 Optimizer:       {"enabled":true,"runs":1000}
 EVM version:     istanbul
 viaIR:           false
 ...
-✅ Written: .../verify/EvidenceRegistryFacet.846e142bfe28d573a80973e823b80aa4.standard-input.json (1.66 MB)
+✅ Written: .../verify/ProofFacet.<id>.standard-input.json (1.66 MB)
 ```
 
-Es exactamente el `jq '.input'` del `build-info` con el que se verificó
-`0xFD6940b8794CD51CDa59580C0DF24467A486a3f4` en Blockscout DEV.
+`<id>` es el `build-info` de la compilación local: verifica con el que produjo el
+bytecode desplegado. Así se verificó `EvidenceRegistryFacet` (nombre anterior de
+`ProofFacet`, ISBEMAIN-282) en `0xFD6940b8794CD51CDa59580C0DF24467A486a3f4` en
+Blockscout DEV, con el `build-info` `846e142bfe28d573a80973e823b80aa4` (ver
+[Compilaciones históricas](#compilaciones-históricas)).
 
 ### `IsbeProxy`
 
@@ -116,7 +119,7 @@ npx hardhat blockscout:generate \
   --build-info <id-del-build-info-de-ProxyFactoryFacet>
 ```
 
-Los facets de lógica de negocio del Use Case (p. ej. `EvidenceRegistryFacet`)
+Los facets de lógica de negocio del Use Case (p. ej. `ProofFacet`)
 se verifican igual que cualquier facet.
 
 ### Compilaciones históricas

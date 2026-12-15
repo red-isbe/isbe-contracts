@@ -23,7 +23,7 @@ import {
  * "Solidity (Standard JSON input)" verification.
  *
  *   npx hardhat blockscout:generate \
- *     --contract contracts/evidenceregistry/EvidenceRegistryFacet.sol:EvidenceRegistryFacet
+ *     --contract contracts/proof/ProofFacet.sol:ProofFacet
  *
  * Offline: no compilation, no RPC, no KMS, no Blockscout API.
  */

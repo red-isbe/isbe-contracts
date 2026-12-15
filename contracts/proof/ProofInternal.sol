@@ -14,11 +14,9 @@ limitations under the License.
 ----------------------------------------------------------------------------------- */
 pragma solidity ^0.8.28;
 
-import {
-    _EVIDENCE_REGISTRY_STORAGE_POSITION
-} from '../constants/storagePositions.sol';
+import {_PROOF_STORAGE_POSITION} from '../constants/storagePositions.sol';
 import {_HASH_TIMESTAMP_ROLE} from '../constants/roles.sol';
-import {IEvidenceRegistry} from './IEvidenceRegistry.sol';
+import {IProof} from './IProof.sol';
 import {IAccessControlEoa} from '../access/accessControl/IAccessControlEoa.sol';
 import {
     IServiceDidRegistry
@@ -27,16 +25,16 @@ import {
     ServiceDidRegistryInternal
 } from '../identity/servicedidregistry/ServiceDidRegistryInternal.sol';
 
-abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
+abstract contract ProofInternal is ServiceDidRegistryInternal {
     /**
      * @dev DID records and account records are kept in separate mappings, so the two
      *      identity kinds share no key space and cannot collide. The account fields are
      *      appended after the original ones, keeping the existing layout.
      */
-    struct EvidenceRegistryStorage {
-        mapping(bytes32 hash => mapping(bytes32 did => IEvidenceRegistry.EvidenceRecord)) records;
+    struct ProofStorage {
+        mapping(bytes32 hash => mapping(bytes32 did => IProof.EvidenceRecord)) records;
         mapping(bytes32 hash => bytes32[] dids) didsByHash;
-        mapping(bytes32 hash => mapping(address account => IEvidenceRegistry.EvidenceRecord)) accountRecords;
+        mapping(bytes32 hash => mapping(address account => IProof.EvidenceRecord)) accountRecords;
         mapping(bytes32 hash => address[] accounts) accountsByHash;
     }
 
@@ -52,26 +50,26 @@ abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
         internal
         returns (
             bytes32 did_,
-            IEvidenceRegistry.EvidenceRecord memory record_,
+            IProof.EvidenceRecord memory record_,
             bool alreadyRegistered_
         )
     {
         address signer = _msgSender();
         did_ = _entityDidOf(_serviceDid, signer);
 
-        EvidenceRegistryStorage storage $ = _evidenceRegistryStorage();
-        IEvidenceRegistry.EvidenceRecord storage slot = $.records[_hash][did_];
+        ProofStorage storage $ = _proofStorage();
+        IProof.EvidenceRecord storage slot = $.records[_hash][did_];
         if (_isRegistered(slot)) return (did_, slot, true);
         require(
             !_isNotEmptyBytes32(_parentHash) ||
                 _isRegistered($.records[_parentHash][did_]),
-            IEvidenceRegistry.ParentNotRegistered(_parentHash, did_)
+            IProof.ParentNotRegistered(_parentHash, did_)
         );
 
         record_ = _storeRecord(slot, signer, _parentHash);
         $.didsByHash[_hash].push(did_);
 
-        emit IEvidenceRegistry.EvidenceRegistered(
+        emit IProof.EvidenceRegistered(
             _hash,
             did_,
             signer,
@@ -93,10 +91,7 @@ abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
         bytes32 _parentHash
     )
         internal
-        returns (
-            IEvidenceRegistry.EvidenceRecord memory record_,
-            bool alreadyRegistered_
-        )
+        returns (IProof.EvidenceRecord memory record_, bool alreadyRegistered_)
     {
         address account = _msgSender();
         require(
@@ -104,21 +99,19 @@ abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
             IAccessControlEoa.AccountHasNoRole(account, _HASH_TIMESTAMP_ROLE)
         );
 
-        EvidenceRegistryStorage storage $ = _evidenceRegistryStorage();
-        IEvidenceRegistry.EvidenceRecord storage slot = $.accountRecords[_hash][
-            account
-        ];
+        ProofStorage storage $ = _proofStorage();
+        IProof.EvidenceRecord storage slot = $.accountRecords[_hash][account];
         if (_isRegistered(slot)) return (slot, true);
         require(
             !_isNotEmptyBytes32(_parentHash) ||
                 _isRegistered($.accountRecords[_parentHash][account]),
-            IEvidenceRegistry.ParentNotRegisteredByAccount(_parentHash, account)
+            IProof.ParentNotRegisteredByAccount(_parentHash, account)
         );
 
         record_ = _storeRecord(slot, account, _parentHash);
         $.accountsByHash[_hash].push(account);
 
-        emit IEvidenceRegistry.EvidenceRegisteredByAccount(
+        emit IProof.EvidenceRegisteredByAccount(
             _hash,
             account,
             _parentHash,
@@ -131,43 +124,40 @@ abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
         bytes32 _hash,
         bytes32 _did
     ) internal view returns (bool) {
-        return _isRegistered(_evidenceRegistryStorage().records[_hash][_did]);
+        return _isRegistered(_proofStorage().records[_hash][_did]);
     }
 
     function _existsEvidenceByAccount(
         bytes32 _hash,
         address _account
     ) internal view returns (bool) {
-        return
-            _isRegistered(
-                _evidenceRegistryStorage().accountRecords[_hash][_account]
-            );
+        return _isRegistered(_proofStorage().accountRecords[_hash][_account]);
     }
 
     function _getEvidenceRecord(
         bytes32 _hash,
         bytes32 _did
-    ) internal view returns (IEvidenceRegistry.EvidenceRecord memory) {
-        return _evidenceRegistryStorage().records[_hash][_did];
+    ) internal view returns (IProof.EvidenceRecord memory) {
+        return _proofStorage().records[_hash][_did];
     }
 
     function _getEvidenceRecordByAccount(
         bytes32 _hash,
         address _account
-    ) internal view returns (IEvidenceRegistry.EvidenceRecord memory) {
-        return _evidenceRegistryStorage().accountRecords[_hash][_account];
+    ) internal view returns (IProof.EvidenceRecord memory) {
+        return _proofStorage().accountRecords[_hash][_account];
     }
 
     function _getEvidenceRecordsCount(
         bytes32 _hash
     ) internal view returns (uint256) {
-        return _evidenceRegistryStorage().didsByHash[_hash].length;
+        return _proofStorage().didsByHash[_hash].length;
     }
 
     function _getAccountEvidenceRecordsCount(
         bytes32 _hash
     ) internal view returns (uint256) {
-        return _evidenceRegistryStorage().accountsByHash[_hash].length;
+        return _proofStorage().accountsByHash[_hash].length;
     }
 
     function _getEvidenceRecords(
@@ -179,10 +169,10 @@ abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
         view
         returns (
             bytes32[] memory dids_,
-            IEvidenceRegistry.EvidenceRecord[] memory records_
+            IProof.EvidenceRecord[] memory records_
         )
     {
-        EvidenceRegistryStorage storage $ = _evidenceRegistryStorage();
+        ProofStorage storage $ = _proofStorage();
         bytes32[] storage all = $.didsByHash[_hash];
         (uint256 start, uint256 size) = _page(
             all.length,
@@ -191,7 +181,7 @@ abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
         );
 
         dids_ = new bytes32[](size);
-        records_ = new IEvidenceRegistry.EvidenceRecord[](size);
+        records_ = new IProof.EvidenceRecord[](size);
         for (uint256 index; index < size; ) {
             bytes32 did = all[start + index];
             dids_[index] = did;
@@ -211,10 +201,10 @@ abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
         view
         returns (
             address[] memory accounts_,
-            IEvidenceRegistry.EvidenceRecord[] memory records_
+            IProof.EvidenceRecord[] memory records_
         )
     {
-        EvidenceRegistryStorage storage $ = _evidenceRegistryStorage();
+        ProofStorage storage $ = _proofStorage();
         address[] storage all = $.accountsByHash[_hash];
         (uint256 start, uint256 size) = _page(
             all.length,
@@ -223,7 +213,7 @@ abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
         );
 
         accounts_ = new address[](size);
-        records_ = new IEvidenceRegistry.EvidenceRecord[](size);
+        records_ = new IProof.EvidenceRecord[](size);
         for (uint256 index; index < size; ) {
             address account = all[start + index];
             accounts_[index] = account;
@@ -269,19 +259,19 @@ abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
             );
             require(
                 serviceDidRegistry.isServiceDidActive(_serviceDid),
-                IEvidenceRegistry.ServiceDidNotActive(_serviceDid)
+                IProof.ServiceDidNotActive(_serviceDid)
             );
             record = serviceDidRegistry.getServiceDid(_serviceDid);
         } else {
             require(
                 _isActiveServiceDid(_serviceDid),
-                IEvidenceRegistry.ServiceDidNotActive(_serviceDid)
+                IProof.ServiceDidNotActive(_serviceDid)
             );
             record = _getServiceDid(_serviceDid);
         }
         require(
             _signingKeyAddress(record.pubKeyX, record.pubKeyY) == _signer,
-            IEvidenceRegistry.SignerNotServiceKey(_serviceDid, _signer)
+            IProof.SignerNotServiceKey(_serviceDid, _signer)
         );
         did_ = record.controllerDid;
         require(
@@ -291,16 +281,16 @@ abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
                         .serviceDidOf(_signer)
                 )
                 : _isOrganisationOperative(did_),
-            IEvidenceRegistry.OrganisationNotOperative(did_)
+            IProof.OrganisationNotOperative(did_)
         );
     }
 
-    function _evidenceRegistryStorage()
+    function _proofStorage()
         internal
         pure
-        returns (EvidenceRegistryStorage storage storage_)
+        returns (ProofStorage storage storage_)
     {
-        bytes32 position = _EVIDENCE_REGISTRY_STORAGE_POSITION;
+        bytes32 position = _PROOF_STORAGE_POSITION;
         // slither-disable-start assembly
         // solhint-disable-next-line no-inline-assembly
         assembly {
@@ -311,11 +301,11 @@ abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
 
     /// @dev Shared by both flows: the record content never depends on the identity kind.
     function _storeRecord(
-        IEvidenceRegistry.EvidenceRecord storage _slot,
+        IProof.EvidenceRecord storage _slot,
         address _signer,
         bytes32 _parentHash
-    ) private returns (IEvidenceRegistry.EvidenceRecord memory record_) {
-        record_ = IEvidenceRegistry.EvidenceRecord({
+    ) private returns (IProof.EvidenceRecord memory record_) {
+        record_ = IProof.EvidenceRecord({
             signer: _signer,
             blockNumber: uint48(block.number),
             timestamp: uint48(_blockTimestamp()),
@@ -328,7 +318,7 @@ abstract contract EvidenceRegistryInternal is ServiceDidRegistryInternal {
     }
 
     function _isRegistered(
-        IEvidenceRegistry.EvidenceRecord storage _record
+        IProof.EvidenceRecord storage _record
     ) private view returns (bool) {
         return _record.blockNumber != 0;
     }

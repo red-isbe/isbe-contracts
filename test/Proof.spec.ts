@@ -25,7 +25,7 @@ import { getEvent } from '../scripts/utils/getEvent'
 import {
     AccessControlDidFacet,
     AccessControlFacet,
-    EvidenceRegistryFacet,
+    ProofFacet,
     IDidRegistry__factory,
     IServiceDidRegistry,
     IServiceDidRegistry__factory,
@@ -63,7 +63,7 @@ interface Entity {
     serviceDid: string
 }
 
-describe('EvidenceRegistry (evidence attributed to entity DIDs through service DIDs or to accounts holding HASH_TIMESTAMP_ROLE)', () => {
+describe('Proof (evidence attributed to entity DIDs through service DIDs or to accounts holding HASH_TIMESTAMP_ROLE)', () => {
     async function deployFixture() {
         const [admin] = await ethers.getSigners()
         const gov = await deployGovernance(admin!, [], CONFIGURATION_ID_ERC20)
@@ -158,9 +158,7 @@ describe('EvidenceRegistry (evidence attributed to entity DIDs through service D
         // A third entity: like A and B, it holds no role anywhere.
         const entityC = await createEntity(8, 9)
 
-        const FacetFactory = await ethers.getContractFactory(
-            'EvidenceRegistryFacet'
-        )
+        const FacetFactory = await ethers.getContractFactory('ProofFacet')
         await (
             await isbeFactory.deploy(RESOLVER_KEY, FacetFactory.bytecode)
         ).wait()
@@ -196,7 +194,7 @@ describe('EvidenceRegistry (evidence attributed to entity DIDs through service D
         await accessControl.grantRole(HASH_TIMESTAMP_ROLE, notaryB.address)
 
         return {
-            evidence: FacetFactory.attach(proxy) as EvidenceRegistryFacet,
+            evidence: FacetFactory.attach(proxy) as ProofFacet,
             proxy,
             isbeFactory,
             accessControl,
@@ -216,7 +214,7 @@ describe('EvidenceRegistry (evidence attributed to entity DIDs through service D
         }
     }
 
-    let evidence: EvidenceRegistryFacet
+    let evidence: ProofFacet
     let pauseByIsbe: () => Promise<unknown>
     let accessControlDid: AccessControlDidFacet
     let accessControl: AccessControlFacet
@@ -633,7 +631,7 @@ describe('EvidenceRegistry (evidence attributed to entity DIDs through service D
         }
 
         async function expectNotOperative(
-            facet: EvidenceRegistryFacet,
+            facet: ProofFacet,
             entity: Entity,
             hash: string
         ) {
@@ -1138,7 +1136,7 @@ describe('EvidenceRegistry (evidence attributed to entity DIDs through service D
             ).to.equal(true)
         })
 
-        it('GIVEN the role granted in a HashTimestamp v1 proxy WHEN registering in the evidence registry proxy THEN reverts (roles are per proxy)', async () => {
+        it('GIVEN the role granted in a HashTimestamp v1 proxy WHEN registering in the proof proxy THEN reverts (roles are per proxy)', async () => {
             const { isbeFactory } = await loadFixture(deployFixture)
             const v1Facet =
                 await ethers.getContractFactory('HashTimestampFacet')
@@ -1376,7 +1374,7 @@ describe('EvidenceRegistry (evidence attributed to entity DIDs through service D
             const fixture = await deployFixture()
             const { gov, admin, governanceAddress } = fixture
             const facet = await (
-                await ethers.getContractFactory('EvidenceRegistryFacet')
+                await ethers.getContractFactory('ProofFacet')
             ).deploy()
             await gov.diamondCutAccessControl.connect(admin).diamondCut(
                 [
@@ -1404,7 +1402,7 @@ describe('EvidenceRegistry (evidence attributed to entity DIDs through service D
                 ...fixture,
                 evidenceOnGovernance: facet.attach(
                     governanceAddress
-                ) as EvidenceRegistryFacet,
+                ) as ProofFacet,
             }
         }
 
@@ -1515,7 +1513,7 @@ describe('EvidenceRegistry (evidence attributed to entity DIDs through service D
     describe('introspection', () => {
         it('GIVEN the facet WHEN introspecting THEN exposes its business id and its ten selectors', async () => {
             const facet = await (
-                await ethers.getContractFactory('EvidenceRegistryFacet')
+                await ethers.getContractFactory('ProofFacet')
             ).deploy()
 
             expect(await facet.businessIdIntrospection()).to.equal(RESOLVER_KEY)
