@@ -121,23 +121,24 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
             entity.attributes
         );
 
-        // Resolve TAO hierarchy
+        // Resolve the presented TAO accreditation and the trust chain to store
         taoHierarchy_ = _resolveTaoHierarchy(
             $,
             _issuerType,
             _did,
             _taoDid,
             _attributeIdTao,
-            _domain
+            _domain,
+            lastRevisionId
         );
 
-        // Validate permissions
+        // Validate permissions against what the sender presents
         _checkEligibility(
             $,
             _did,
             lastRevisionId,
             _issuerType,
-            taoHierarchy_.taoDid,
+            _taoDid,
             taoHierarchy_.lastRevisionIdTao
         );
 
@@ -505,7 +506,7 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
      * @param _did Issuer DID being modified
      * @param _lastRevisionId Last revision ID of the attribute
      * @param _issuerType Type of issuer being created/updated
-     * @param _taoDid TAO DID that should authorize this operation
+     * @param _taoDid TAO DID presented by the sender to authorise this operation
      * @param _lastRevisionIdTao Last revision of TAO's attribute
      */
     function _checkEligibility(
@@ -553,9 +554,12 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
         // Validate trust chain for existing attributes
         if (attrMetadata.did == bytes32(0)) return; // New attributes automatically valid
 
-        // Existing attributes: TAO must be in trust chain
-        bool isInTrustChain = attrMetadata.taoDid == _taoDid ||
-            attrMetadata.rootTaoDid == _taoDid;
+        // Existing attributes: TAO must be in trust chain, and the presented
+        // accreditation must come from the attribute's own ROOT_TAO, so it cannot be
+        // moved to another chain (ISBECORE-596, bug 3.2.4)
+        bool isInTrustChain = (attrMetadata.taoDid == _taoDid ||
+            attrMetadata.rootTaoDid == _taoDid) &&
+            taoMetadata.rootTaoDid == attrMetadata.rootTaoDid;
 
         require(
             isInTrustChain,
@@ -588,19 +592,26 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
     }
 
     /**
-     * @notice Resolves TAO hierarchy for attribute validation
-     * @dev Determines TAO and root TAO based on issuer type
+     * @notice Resolves the TAO accreditation presented and the trust chain to store
+     * @dev Determines TAO and root TAO based on issuer type. A new attribute takes the
+     *      chain of the presented TAO accreditation. An existing one keeps the TAO and
+     *      ROOT_TAO that issued it, also when its ROOT_TAO updates it or changes its type
+     *      (ISBECORE-598, bug 3.2.6); only the admin can move it to another chain.
+     *      The permissions are checked against what is presented, not against this
+     *      chain (see _checkEligibility).
      * @param $ Storage reference to issuer registry
      * @param _issuerType Type of issuer being created/updated
      * @param _did Issuer DID
      * @param _taoDid Provided TAO DID (ignored for ROOT_TAO)
      * @param _attributeIdTao Attribute ID for TAO validation
      * @param _domain Domain given in the call
-     * @return taoInfo Resolved TAO hierarchy information. Its domain is the one the
-     *         attribute must have: the given one for a ROOT_TAO or when there is no TAO
-     *         accreditation (which only the admin gets past _checkEligibility with), and
-     *         the TAO accreditation's otherwise (zero if it was written before the domain
-     *         was stored).
+     * @param _lastRevisionId Last revision of the attribute (zero for a new one)
+     * @return taoInfo lastRevisionIdTao is the presented TAO accreditation; taoDid and
+     *         rootTaoDid are the chain to store. Its domain is the one the attribute must
+     *         have: the given one for a ROOT_TAO or when there is no TAO accreditation
+     *         (which only the admin gets past _checkEligibility with), and the TAO
+     *         accreditation's otherwise (zero if it was written before the domain was
+     *         stored).
      */
     function _resolveTaoHierarchy(
         Issuers storage $,
@@ -608,7 +619,8 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
         bytes32 _did,
         bytes32 _taoDid,
         bytes32 _attributeIdTao,
-        bytes32 _domain
+        bytes32 _domain,
+        bytes32 _lastRevisionId
     ) private view returns (TaoHierarchy memory taoInfo) {
         if (_issuerType == IssuerType.ROOT_TAO) {
             // ROOT_TAO is self-referential (top of hierarchy) and sets the domain
@@ -621,8 +633,7 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
                 });
         }
 
-        // For TAO/TI, resolve parent TAO
-        taoInfo.taoDid = _taoDid;
+        // For TAO/TI, resolve the presented TAO accreditation
         taoInfo.lastRevisionIdTao = _getLatestRevisionAttributeId(
             _taoDid,
             _attributeIdTao
@@ -630,11 +641,25 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
         AttributeMetadata storage taoMetadata = $.attributeMetadataStore[
             taoInfo.lastRevisionIdTao
         ];
-        taoInfo.rootTaoDid = taoMetadata.rootTaoDid;
         // Without a TAO accreditation there is no parent domain to inherit
         taoInfo.domain = taoInfo.lastRevisionIdTao == bytes32(0)
             ? _domain
             : taoMetadata.domain;
+
+        // Chain to store: the existing one, unless the admin moves the attribute
+        AttributeMetadata storage current = $.attributeMetadataStore[
+            _lastRevisionId
+        ];
+        if (
+            current.did != bytes32(0) &&
+            !_hasRole(_TRUSTED_ISSUERS_REGISTRY_ROLE, _msgSender())
+        ) {
+            taoInfo.taoDid = current.taoDid;
+            taoInfo.rootTaoDid = current.rootTaoDid;
+        } else {
+            taoInfo.taoDid = _taoDid;
+            taoInfo.rootTaoDid = taoMetadata.rootTaoDid;
+        }
     }
 
     /**

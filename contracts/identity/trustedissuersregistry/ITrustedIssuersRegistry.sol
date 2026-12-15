@@ -28,10 +28,13 @@ interface ITrustedIssuersRegistry {
      * @param did Issuer's decentralised identifier
      * @param issuerType Type of issuer entity
      * @param revisionId Revision identifier
-     * @param attributeIdTao Attribute validating TAO DID
+     * @param attributeIdTao Accreditation presented to authorise the operation. It belongs
+     *        to the TAO or ROOT_TAO that performs it, which is not taoDid when a ROOT_TAO
+     *        updates an attribute issued by one of its TAOs (ISBECORE-598)
      * @param attributeId Unique attribute identifier
      * @param newRevisionId New revision identifier for the attribute
-     * @param taoDid DID of the entity registering the attribute
+     * @param taoDid TAO that issued the attribute. An existing attribute keeps it when it
+     *        is updated (ISBECORE-598); only the admin can change it
      * @param rootTaoDid Root TAO of the attribute's trust chain
      * @param domain Domain of the attribute
      */
