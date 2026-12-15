@@ -238,7 +238,7 @@ describe('Proof upgrade from the original EvidenceRegistryFacet (ISBEMAIN-282)',
         ): Promise<Entity> {
             const founder = wallet(founderIndex)
             const gateway = wallet(gatewayIndex)
-            const proof = generateProof(founder)
+            const proof = generateProof(founder, registry)
             const did = proofToDid(proof)
             await registry.insertFirstDidDocument(
                 did,

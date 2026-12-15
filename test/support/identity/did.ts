@@ -10,7 +10,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ----------------------------------------------------------------------------------- */
-import { ethers } from 'hardhat'
+import { ethers, network } from 'hardhat'
+import type { SignatureLike, TypedDataDomain, TypedDataField } from 'ethers'
 import { randomBytes32, randomString, randomInt } from '../generators'
 
 /**
@@ -42,45 +43,149 @@ export function proofToDid(proof: string): string {
 }
 
 /**
- * Generate proof from a wallet (sign keccak256 of public key)
- * proof = Signature.from(wallet.signingKey.sign(keccak256(publicKey65))).serialized
- *
- * @param wallet - Wallet with signingKey
- * @returns proof hex string (65 bytes, 0x-prefixed)
+ * EIP-712 types of the DID creation proof that insertFirstDidDocument and
+ * insertDidDocument require. Must match _DID_CREATION_PROOF_TYPEHASH in the DID registry.
  */
-export function generateProof(wallet: {
-    signingKey: {
-        publicKey: string
-        sign: (digest: string) => ethers.SignatureLike
-    }
-}): string {
-    const publicKey65 = wallet.signingKey.publicKey
-    const message = ethers.keccak256(
-        ethers.solidityPacked(['bytes'], [publicKey65])
-    )
-    const signature = wallet.signingKey.sign(message)
-    return ethers.Signature.from(signature).serialized
+export const DID_CREATION_PROOF_TYPES = {
+    DidCreationProof: [
+        { name: 'publicKey', type: 'bytes' },
+        { name: 'chainId', type: 'uint256' },
+    ],
 }
 
 /**
- * Generate an ERC-191 (`personal_sign`) proof from a wallet.
+ * EIP-712 domain of the DID creation proof: name '0x15BE', version '1' and the diamond,
+ * WITHOUT chainId (it goes in the message, so wallets can sign from any network).
+ * @param verifyingContract - Address of the diamond that hosts the DID registry
+ */
+export function didCreationDomain(verifyingContract: string): TypedDataDomain {
+    return { name: '0x15BE', version: '1', verifyingContract }
+}
+
+/** Chain id of the Hardhat network the tests run on */
+function testChainId(): bigint {
+    return BigInt(network.config.chainId ?? 31337)
+}
+
+/**
+ * Generate the DID creation proof: an EIP-712 signature made with the DID's control key
+ * over DidCreationProof(publicKey, chainId) in the domain of the diamond that hosts the registry.
+ * The DID is derived from this signature (see proofToDid), so the same key gives a different
+ * DID on each network and diamond.
  *
- * This is what a hardware wallet (Trezor, Ledger) or a browser wallet actually
- * produces: they never sign a bare digest, they always wrap it with the
- * `\x19Ethereum Signed Message:\n32` prefix before signing.
- *
- * @param wallet - Wallet exposing signingKey.publicKey and signMessage
+ * @param wallet - Wallet with signingKey (the DID's control key)
+ * @param verifyingContract - Diamond (address or contract) where the DID is registered
+ * @param chainId - Chain id (default: the Hardhat network's)
+ * @param publicKey - Public key exactly as it is sent to the contract (default: the 65-byte key)
  * @returns proof hex string (65 bytes, 0x-prefixed)
+ */
+export function generateProof(
+    wallet: {
+        signingKey: {
+            publicKey: string
+            sign: (digest: string) => SignatureLike
+        }
+    },
+    verifyingContract: string | { target: unknown },
+    chainId: bigint = testChainId(),
+    publicKey: string = wallet.signingKey.publicKey
+): string {
+    const digest = ethers.TypedDataEncoder.hash(
+        didCreationDomain(verifyingContractAddress(verifyingContract)),
+        DID_CREATION_PROOF_TYPES,
+        { publicKey, chainId }
+    )
+    return ethers.Signature.from(wallet.signingKey.sign(digest)).serialized
+}
+
+/**
+ * Generate the pre-EIP-712 proof: a bare signature over keccak256(publicKey).
+ * The registry no longer accepts it; kept only to test that it is rejected.
+ */
+export function generateLegacyProof(wallet: {
+    signingKey: {
+        publicKey: string
+        sign: (digest: string) => SignatureLike
+    }
+}): string {
+    const message = ethers.keccak256(wallet.signingKey.publicKey)
+    return ethers.Signature.from(wallet.signingKey.sign(message)).serialized
+}
+
+/**
+ * Generate an ERC-191 (`personal_sign`) signature over keccak256(publicKey).
+ * The registry no longer accepts it; kept only to test that it is rejected.
  */
 export async function generateEip191Proof(wallet: {
     signingKey: { publicKey: string }
     signMessage: (message: Uint8Array) => Promise<string>
 }): Promise<string> {
-    const publicKey65 = wallet.signingKey.publicKey
-    const message = ethers.keccak256(
-        ethers.solidityPacked(['bytes'], [publicKey65])
-    )
+    const message = ethers.keccak256(wallet.signingKey.publicKey)
     return await wallet.signMessage(ethers.getBytes(message))
+}
+
+function verifyingContractAddress(
+    verifyingContract: string | { target: unknown }
+): string {
+    return typeof verifyingContract === 'string'
+        ? verifyingContract
+        : String(verifyingContract.target)
+}
+
+/**
+ * EIP-712 types of the key ownership proof that addVerificationMethod and
+ * rollVerificationMethod require for keys of the network curve.
+ * Must match _KEY_OWNERSHIP_PROOF_TYPEHASH in the DID registry.
+ */
+export const KEY_OWNERSHIP_PROOF_TYPES = {
+    KeyOwnershipProof: [
+        { name: 'did', type: 'bytes32' },
+        { name: 'vMethodId', type: 'bytes32' },
+        { name: 'publicKey', type: 'bytes' },
+    ],
+}
+
+/**
+ * EIP-712 domain of the ISBE diamond (same as the TSR): name '0x15BE', version '1'
+ * @param chainId - Chain where the proof will be used
+ * @param verifyingContract - Address of the diamond that hosts the DID registry
+ */
+export function isbeDomain(
+    chainId: bigint,
+    verifyingContract: string
+): TypedDataDomain {
+    return { name: '0x15BE', version: '1', chainId, verifyingContract }
+}
+
+/**
+ * Generate the proof that the holder of a key agrees to add it to a DID:
+ * an EIP-712 signature made with that key over KeyOwnershipProof(did, vMethodId, publicKey)
+ *
+ * @param wallet - Wallet that holds the private key of the key being added
+ * @param did - DID that receives the key (bytes32)
+ * @param vMethodId - Verification method identifier (bytes32)
+ * @param publicKey - Public key exactly as it is sent to the contract (64 or 65 bytes)
+ * @param domain - EIP-712 domain, see isbeDomain
+ * @returns proof hex string (65 bytes, 0x-prefixed)
+ */
+export async function generateKeyOwnershipProof(
+    wallet: {
+        signTypedData: (
+            domain: TypedDataDomain,
+            types: Record<string, TypedDataField[]>,
+            value: Record<string, unknown>
+        ) => Promise<string>
+    },
+    did: string,
+    vMethodId: string,
+    publicKey: string,
+    domain: TypedDataDomain
+): Promise<string> {
+    return await wallet.signTypedData(domain, KEY_OWNERSHIP_PROOF_TYPES, {
+        did,
+        vMethodId,
+        publicKey,
+    })
 }
 
 /**

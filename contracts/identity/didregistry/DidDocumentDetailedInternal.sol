@@ -16,12 +16,21 @@ pragma solidity ^0.8.28;
 
 import {
     _AUTHENTICATION_RELATIONSHIP,
-    _CAPABILITY_INVOCATION_RELATIONSHIP
+    _CAPABILITY_INVOCATION_RELATIONSHIP,
+    _DID_CREATION_PROOF_TYPEHASH,
+    _DID_CREATION_DOMAIN_TYPEHASH,
+    _KEY_OWNERSHIP_PROOF_TYPEHASH
 } from './constants.sol';
 import {
     _recoverSigner,
+    _checkSignature,
     InvalidSignature
 } from '../../core/signatureVerification.sol';
+import {
+    _CONTRACT_NAME_ISBE,
+    _CONTRACT_VERSION_ISBE,
+    _SALT
+} from '../../constants/values.sol';
 import {Common} from '../../core/Common.sol';
 import {IDidDocumentDetailed} from './interfaces/IDidDocumentDetailed.sol';
 import {IDidVerificationMethod} from './interfaces/IDidVerificationMethod.sol';
@@ -29,7 +38,6 @@ import {
     IDidVerificationRelationship
 } from './interfaces/IDidVerificationRelationship.sol';
 import {LibCommon} from '../../core/LibCommon.sol';
-import {MessageHashUtils} from '../../accountabstraction/MessageHashUtils.sol';
 import {VRelationshipsInternal} from './VRelationshipsInternal.sol';
 import {
     _DID_DOCUMENT_DETAILED_STORAGE_POSITION
@@ -119,12 +127,24 @@ abstract contract DidDocumentDetailedInternal is
         _;
     }
 
-    modifier onlyEmptyVMethodAndPublicKey(
+    /**
+     * @notice Groups the input checks of addVerificationMethod in a single modifier
+     * @dev Same checks, in the same order, as the former chain bytes32IsNotZero(did),
+     *      bytes32IsNotZero(vMethodId), emptyBytes(publicKey), validateEllipticType,
+     *      onlyDidExists and onlyEmptyVMethodAndPublicKey. Grouping them leaves room on the
+     *      stack for the key ownership proof.
+     */
+    modifier validateNewVerificationMethod(
         bytes32 _did,
         bytes32 _vMethodId,
         bytes memory _publicKey,
         IDidDocumentDetailed.EllipticType _ellipticType
     ) {
+        _checkBytes32IsNotZero(_did);
+        _checkBytes32IsNotZero(_vMethodId);
+        _checkEmptyBytes(_publicKey);
+        _checkNonEmptyEllipticType(_ellipticType);
+        _checkDidExists(_did);
         _checkEmptyVMethod(_did, _vMethodId);
         _checkPublicKeyNotAssigned(_did, _publicKey, _ellipticType);
         _;
@@ -799,6 +819,40 @@ abstract contract DidDocumentDetailedInternal is
     }
 
     /**
+     * @notice Checks that whoever adds a network-curve key to a DID controls its private key
+     * @dev Keys of other curves are not checked. The proof is an EIP-712 signature, made with
+     *      the key being added, over KeyOwnershipProof(did, vMethodId, publicKey) in the ISBE
+     *      domain (name '0x15BE', version '1', chainId and this contract). Binding the DID and
+     *      the network stops a proof from being reused for another DID or on another chain.
+     *      Reverts with `InvalidSignature` when the signer is not the key's address.
+     */
+    function _checkKeyOwnershipProof(
+        bytes32 _did,
+        bytes32 _vMethodId,
+        bytes memory _publicKey,
+        IDidDocumentDetailed.EllipticType _ellipticType,
+        bytes memory _proof
+    ) internal view {
+        if (_ellipticType != _didDocumentsStorage().networkEllipticType) return;
+        _checkSignature(
+            _getAddress(_publicKey),
+            keccak256(
+                abi.encode(
+                    _KEY_OWNERSHIP_PROOF_TYPEHASH,
+                    _did,
+                    _vMethodId,
+                    keccak256(_publicKey)
+                )
+            ),
+            _proof,
+            _CONTRACT_NAME_ISBE,
+            _CONTRACT_VERSION_ISBE,
+            block.chainid,
+            address(this)
+        );
+    }
+
+    /**
      * @notice Validates cryptographic proof of ownership for a DID
      * @dev Validates that:
      *      1. The signature (proof) was created by the private key corresponding
@@ -810,12 +864,16 @@ abstract contract DidDocumentDetailedInternal is
      *      (base58-decoded method-specific id, left-aligned in the bytes32).
      *      This prevents vanity DID attacks by ensuring the DID is cryptographically
      *      linked to the proof.
-     *      The signature is accepted in either of two encodings: over the bare
-     *      digest (original ISBE format) or over the ERC-191 `personal_sign`
-     *      envelope of that digest (the only format hardware and browser wallets
-     *      can produce). Both prove control of the same private key.
+     *      The proof is an EIP-712 signature over DidCreationProof(publicKey, chainId)
+     *      in the domain (name '0x15BE', version '1', this contract), with chainId taken
+     *      from block.chainid. So a proof made for another network or contract, or a
+     *      signature over any other message, is rejected. The chain id is in the message
+     *      rather than in the domain so that wallets, which refuse a domain chainId other
+     *      than their active network, can sign it from any network (eth_signTypedData_v4).
      *      Currently only supports secp256k1 (standard ECDSA).
      *      Elliptic curve type validation is performed by modifiers before this function.
+     *      Reverts with `WrongSignatureLength` when the proof is not 65 bytes and with
+     *      `InvalidSignature` when its signer is not the key's address.
      * @param _did The decentralised identifier to validate (version byte 0x00 + 19-byte payload + 12 zero bytes)
      * @param _proof The signature proving ownership (65 bytes for ECDSA: r:32 + s:32 + v:1)
      * @param _publicKey The public key to validate against
@@ -824,33 +882,31 @@ abstract contract DidDocumentDetailedInternal is
         bytes32 _did,
         bytes memory _proof,
         bytes memory _publicKey
-    ) internal pure {
-        // First, validate the proof itself (length, signature recovery, control bytes)
+    ) internal view {
+        // First, validate the proof itself (length, signature recovery, signer)
         // This ensures proper error messages for malformed proofs
-        bytes32 digest = keccak256(abi.encodePacked(_publicKey));
+        bytes32 domainHash = keccak256(
+            abi.encode(
+                _DID_CREATION_DOMAIN_TYPEHASH,
+                _CONTRACT_NAME_ISBE,
+                _CONTRACT_VERSION_ISBE,
+                address(this)
+            )
+        );
+        bytes32 structHash = keccak256(
+            abi.encode(
+                _DID_CREATION_PROOF_TYPEHASH,
+                keccak256(_publicKey),
+                block.chainid
+            )
+        );
         address expectedSigner = _getAddress(_publicKey);
-
-        // Format 1: signature over the bare digest. This is the original ISBE
-        // encoding, produced by software signers such as the DID CLI.
-        address recoveredSigner = _recoverSigner(digest, _proof);
-
-        // Format 2: signature over the ERC-191 `personal_sign` envelope. Hardware
-        // wallets and browser wallets never sign a bare digest -- they always
-        // prepend the personal_sign prefix as a protection against blind signing.
-        // Accepting this variant lets those devices produce a valid proof without
-        // ever exporting the private key. Both formats bind the DID to the same
-        // key, and the DID is still derived from the proof bytes below.
-        if (recoveredSigner != expectedSigner) {
-            recoveredSigner = _recoverSigner(
-                MessageHashUtils.toEthSignedMessageHash(digest),
-                _proof
-            );
-        }
-
-        // Validate that recovered signer matches the public key owner
         require(
-            recoveredSigner == expectedSigner,
-            InvalidSignature(recoveredSigner)
+            _recoverSigner(
+                keccak256(abi.encodePacked(_SALT, domainHash, structHash)),
+                _proof
+            ) == expectedSigner,
+            InvalidSignature(expectedSigner)
         );
 
         // Validate DID structure using assembly:

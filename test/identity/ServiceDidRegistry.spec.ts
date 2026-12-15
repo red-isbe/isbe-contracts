@@ -59,7 +59,7 @@ describe('ServiceDidRegistry', () => {
         label: string
     ) {
         const wallet = walletOfSigner(signerIndex)
-        const proof = generateProof(wallet)
+        const proof = generateProof(wallet, didRegistry)
         const did = proofToDid(proof)
 
         const tx = await didRegistry.insertFirstDidDocument(

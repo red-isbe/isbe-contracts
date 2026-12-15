@@ -107,7 +107,7 @@ export async function createDidDocument(
     notBefore: bigint,
     notAfter: bigint
 ): Promise<string> {
-    const proof = generateProof(wallet)
+    const proof = generateProof(wallet, didRegistry)
     const did = proofToDid(proof)
     const publicKey65 = wallet.signingKey.publicKey
 
