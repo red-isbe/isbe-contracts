@@ -252,7 +252,7 @@ describe('TrustedIssuersRegistry', () => {
             })
 
             describe('Trust Chain Validation', () => {
-                it.skip('prevents switching trust chains using another TAO accreditation of the same DID', async () => {
+                it('prevents switching trust chains using another TAO accreditation of the same DID (ISBECORE-596)', async () => {
                     const ctx = await loadFixture(deployWithDidsFixture)
                     const builder = new TrustedIssuerTestBuilder(ctx)
                     const tiDid = await createDidDocument(
@@ -304,7 +304,10 @@ describe('TrustedIssuersRegistry', () => {
                                 secondTao,
                                 TEST_DOMAIN
                             )
-                    ).to.be.reverted
+                    ).to.be.revertedWithCustomError(
+                        ctx.trustedIssuersRegistryFacet,
+                        'SenderIsNotTaoOrRootTaoOf'
+                    )
 
                     const latest =
                         await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
@@ -420,44 +423,137 @@ describe('TrustedIssuersRegistry', () => {
                     expect(total).to.equal(1)
                 })
 
-                it.skip('preserves the original TAO when ROOT_TAO updates a TI', async () => {
-                    const ctx = await loadFixture(deployWithDidsFixture)
-                    const builder = new TrustedIssuerTestBuilder(ctx)
-
-                    // Create hierarchy
-                    const { rootTaoRevisionId, tiRevisionId } =
-                        await builder.createCompleteHierarchy()
-
-                    // Admin is already controller of Alice (from fixture)
-
-                    // Admin (ROOT_TAO) updates Alice's attribute
-                    await expect(
-                        ctx.trustedIssuersRegistry.setAttributeMetadata(
+                describe('ROOT_TAO updating an accreditation of its chain (ISBECORE-598)', () => {
+                    // Alice is a ROOT_TAO without the admin role, Bob a TAO under her and
+                    // tiDid a TI accredited by Bob
+                    async function rootTaoHierarchy() {
+                        const ctx = await loadFixture(deployWithDidsFixture)
+                        const builder = new TrustedIssuerTestBuilder(ctx)
+                        const tiDid = await createDidDocument(
+                            ctx.didRegistry,
+                            ctx.wallet.deriveChild(1),
+                            ctx.notBefore,
+                            ctx.notAfter
+                        )
+                        const rootTaoId = await builder.createRootTao(
+                            ctx.aliceDid
+                        )
+                        const taoId = await builder.createTao(
+                            ctx.bobDid,
                             ctx.aliceDid,
+                            rootTaoId,
+                            ctx.alice
+                        )
+                        const tiId = await builder.createTi(
+                            tiDid,
+                            ctx.bobDid,
+                            taoId,
+                            ctx.bob
+                        )
+                        return { ctx, tiDid, rootTaoId, taoId, tiId }
+                    }
+
+                    it('GIVEN a TI issued by TAO Bob under ROOT_TAO Alice WHEN Alice updates it THEN its TAO is still Bob', async () => {
+                        const { ctx, tiDid, rootTaoId, tiId } =
+                            await rootTaoHierarchy()
+
+                        await expect(
+                            ctx.trustedIssuersRegistry
+                                .connect(ctx.alice)
+                                .setAttributeMetadata(
+                                    tiDid,
+                                    IssuerType.TI,
+                                    tiId,
+                                    ctx.aliceDid,
+                                    rootTaoId,
+                                    TEST_DOMAIN
+                                )
+                        ).to.not.be.reverted
+
+                        const latest =
+                            await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                                tiDid,
+                                tiId
+                            )
+                        expect(latest.tao).to.equal(ctx.bobDid)
+                        expect(latest.rootTao).to.equal(ctx.aliceDid)
+                    })
+
+                    it('GIVEN a TAO accreditation issued directly by ROOT_TAO Alice WHEN Alice updates it THEN its issuer is still Alice', async () => {
+                        const { ctx, rootTaoId, taoId } =
+                            await rootTaoHierarchy()
+
+                        await expect(
+                            ctx.trustedIssuersRegistry
+                                .connect(ctx.alice)
+                                .setAttributeMetadata(
+                                    ctx.bobDid,
+                                    IssuerType.TAO,
+                                    taoId,
+                                    ctx.aliceDid,
+                                    rootTaoId,
+                                    TEST_DOMAIN
+                                )
+                        ).to.not.be.reverted
+
+                        const latest =
+                            await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                                ctx.bobDid,
+                                taoId
+                            )
+                        expect(latest.tao).to.equal(ctx.aliceDid)
+                        expect(latest.rootTao).to.equal(ctx.aliceDid)
+                    })
+
+                    it('GIVEN a TI issued by Bob WHEN ROOT_TAO Alice changes its type to TAO THEN its TAO is still Bob', async () => {
+                        const { ctx, tiDid, rootTaoId, tiId } =
+                            await rootTaoHierarchy()
+
+                        await ctx.trustedIssuersRegistry
+                            .connect(ctx.alice)
+                            .setAttributeMetadata(
+                                tiDid,
+                                IssuerType.TAO,
+                                tiId,
+                                ctx.aliceDid,
+                                rootTaoId,
+                                TEST_DOMAIN
+                            )
+
+                        const latest =
+                            await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                                tiDid,
+                                tiId
+                            )
+                        expect(latest.issuerType).to.equal(IssuerType.TAO)
+                        expect(latest.tao).to.equal(ctx.bobDid)
+                        expect(latest.rootTao).to.equal(ctx.aliceDid)
+                    })
+
+                    it('GIVEN a TI issued by Bob WHEN the admin updates it with its own ROOT_TAO THEN the admin can move it to its chain', async () => {
+                        const { ctx, tiDid, tiId } = await rootTaoHierarchy()
+                        const builder = new TrustedIssuerTestBuilder(ctx)
+                        const adminRootTao = await builder.createRootTao(
+                            ctx.adminDid
+                        )
+
+                        await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                            tiDid,
                             IssuerType.TI,
-                            tiRevisionId,
+                            tiId,
                             ctx.adminDid,
-                            rootTaoRevisionId,
+                            adminRootTao,
                             TEST_DOMAIN
                         )
-                    ).to.not.be.reverted
 
-                    // Verify new revision was created
-                    const [, total] =
-                        await ctx.trustedIssuersRegistry.getIssuerAttributeRevisions(
-                            ctx.aliceDid,
-                            tiRevisionId,
-                            1,
-                            10
-                        )
-                    expect(total).to.equal(2) // Original + updated
-
-                    const latest =
-                        await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
-                            ctx.aliceDid,
-                            tiRevisionId
-                        )
-                    expect(latest.tao).to.equal(ctx.bobDid)
+                        const latest =
+                            await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                                tiDid,
+                                tiId
+                            )
+                        expect(latest.tao).to.equal(ctx.adminDid)
+                        expect(latest.rootTao).to.equal(ctx.adminDid)
+                    })
                 })
 
                 it('allows update via taoDid trust chain (line 503)', async () => {

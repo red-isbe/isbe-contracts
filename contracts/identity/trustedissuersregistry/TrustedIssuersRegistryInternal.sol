@@ -141,6 +141,19 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
             taoHierarchy_.lastRevisionIdTao
         );
 
+        // An existing attribute keeps the TAO and ROOT_TAO that issued it, also when its
+        // ROOT_TAO updates it (ISBECORE-598, bug 3.2.6). Only the admin can move it.
+        AttributeMetadata storage current = $.attributeMetadataStore[
+            lastRevisionId
+        ];
+        if (
+            current.did != bytes32(0) &&
+            !_hasRole(_TRUSTED_ISSUERS_REGISTRY_ROLE, _msgSender())
+        ) {
+            taoHierarchy_.taoDid = current.taoDid;
+            taoHierarchy_.rootTaoDid = current.rootTaoDid;
+        }
+
         // Validate the domain (applies to the admin too) and resolve the one to store
         taoHierarchy_.domain = _checkDomain(
             $,
@@ -553,9 +566,12 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
         // Validate trust chain for existing attributes
         if (attrMetadata.did == bytes32(0)) return; // New attributes automatically valid
 
-        // Existing attributes: TAO must be in trust chain
-        bool isInTrustChain = attrMetadata.taoDid == _taoDid ||
-            attrMetadata.rootTaoDid == _taoDid;
+        // Existing attributes: TAO must be in trust chain, and the presented
+        // accreditation must come from the attribute's own ROOT_TAO, so it cannot be
+        // moved to another chain (ISBECORE-596, bug 3.2.4)
+        bool isInTrustChain = (attrMetadata.taoDid == _taoDid ||
+            attrMetadata.rootTaoDid == _taoDid) &&
+            taoMetadata.rootTaoDid == attrMetadata.rootTaoDid;
 
         require(
             isInTrustChain,
