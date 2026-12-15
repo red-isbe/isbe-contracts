@@ -207,7 +207,7 @@ describe('TrustedIssuersRegistry', () => {
             })
 
             describe('TAO/TI Controller Validation', () => {
-                it.skip('reverts when sender does not control the TAO DID', async () => {
+                it('reverts when sender does not control the TAO DID', async () => {
                     const ctx = await loadFixture(deployWithDidsFixture)
                     const builder = new TrustedIssuerTestBuilder(ctx)
                     const rootTao = await builder.createRootTao(ctx.adminDid)
@@ -224,8 +224,8 @@ describe('TrustedIssuersRegistry', () => {
                                 TEST_DOMAIN
                             )
                     ).to.be.revertedWithCustomError(
-                        ctx.didRegistry,
-                        'DidIsNotControlledBy'
+                        ctx.trustedIssuersRegistryFacet,
+                        'ControllerNotAuthorized'
                     )
                 })
 

@@ -24,6 +24,7 @@ import {
     _buildAttributeMetadata
 } from './Types.sol';
 import {DidControllerInternal} from '../didregistry/DidControllerInternal.sol';
+import {IDidController} from '../didregistry/interfaces/IDidController.sol';
 import {ITrustedIssuersRegistry} from './ITrustedIssuersRegistry.sol';
 import {LibCommon} from '../../core/LibCommon.sol';
 import {_ISSUER_STORAGE_POSITION} from '../../constants/storagePositions.sol';
@@ -531,11 +532,16 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
             _lastRevisionIdTao
         ];
 
-        // Validate sender is controller of TAO and TAO has proper type
+        // Sender must control the TAO DID it presents (ISBECORE-600, bug 3.2.8)
         require(
-            _isController(_taoDid, sender) &&
-                (taoMetadata.issuerType == IssuerType.ROOT_TAO ||
-                    taoMetadata.issuerType == IssuerType.TAO),
+            _isController(_taoDid, sender),
+            IDidController.ControllerNotAuthorized(_taoDid, sender)
+        );
+
+        // The presented accreditation must be a TAO or ROOT_TAO one
+        require(
+            taoMetadata.issuerType == IssuerType.ROOT_TAO ||
+                taoMetadata.issuerType == IssuerType.TAO,
             ITrustedIssuersRegistry.SenderIsNotTaoOrRootTao()
         );
 
