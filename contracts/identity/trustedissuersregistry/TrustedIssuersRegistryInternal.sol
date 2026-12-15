@@ -541,27 +541,6 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
         );
     }
 
-    /**
-     * @notice Reverts if the last revision of an accreditation is REVOKED
-     * @dev A revocation is final (ISBECORE-599, bug 3.2.2)
-     * @param $ Storage reference to issuer registry
-     * @param _did Issuer DID
-     * @param _attributeId Attribute identifier
-     * @param _lastRevisionId Last revision of the attribute (zero for a new one)
-     */
-    function _checkNotRevoked(
-        Issuers storage $,
-        bytes32 _did,
-        bytes32 _attributeId,
-        bytes32 _lastRevisionId
-    ) private view {
-        require(
-            $.attributeMetadataStore[_lastRevisionId].issuerType !=
-                IssuerType.REVOKED,
-            ITrustedIssuersRegistry.AttributeIsRevoked(_did, _attributeId)
-        );
-    }
-
     function _initializeAttributeRevisions(
         bytes32 _did,
         bytes32 _revisionId,
@@ -583,6 +562,27 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
         lastRevisionId_ = _getLatestRevisionAttributeId(_did, _revisionId);
         newRevisionId_ = sha256(
             abi.encode(_blockTimestamp(), _did, lastRevisionId_)
+        );
+    }
+
+    /**
+     * @notice Reverts if the last revision of an accreditation is REVOKED
+     * @dev A revocation is final (ISBECORE-599, bug 3.2.2)
+     * @param $ Storage reference to issuer registry
+     * @param _did Issuer DID
+     * @param _attributeId Attribute identifier
+     * @param _lastRevisionId Last revision of the attribute (zero for a new one)
+     */
+    function _checkNotRevoked(
+        Issuers storage $,
+        bytes32 _did,
+        bytes32 _attributeId,
+        bytes32 _lastRevisionId
+    ) private view {
+        require(
+            $.attributeMetadataStore[_lastRevisionId].issuerType !=
+                IssuerType.REVOKED,
+            ITrustedIssuersRegistry.AttributeIsRevoked(_did, _attributeId)
         );
     }
 
