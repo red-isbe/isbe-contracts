@@ -11,13 +11,16 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ----------------------------------------------------------------------------------- */
 import { expect } from 'chai'
-import { sha256, ZeroHash } from 'ethers'
+import { AbiCoder, keccak256, sha256, toQuantity, ZeroHash } from 'ethers'
+import { network } from 'hardhat'
 import { loadFixture } from '@nomicfoundation/hardhat-network-helpers'
 import { randomBytes32 } from '../support'
 import { TRUSTED_ISSUERS_REGISTRY_RESOLVER_KEY } from '../../utils/constants'
 
 import {
     IssuerType,
+    TEST_DOMAIN,
+    OTHER_DOMAIN,
     createDidDocument,
     deployContractsFixture,
     deployWithDidsFixture,
@@ -43,7 +46,7 @@ describe('TrustedIssuersRegistry', () => {
 
             expect(
                 await ctx.trustedIssuersRegistryFacet!.interfacesIntrospection()
-            ).to.be.deep.equal(['0x53e2bade'])
+            ).to.be.deep.equal(['0xbaa02d31'])
         })
     })
 
@@ -59,7 +62,8 @@ describe('TrustedIssuersRegistry', () => {
                         IssuerType.NONE,
                         ZeroHash,
                         ZeroHash,
-                        ZeroHash
+                        ZeroHash,
+                        TEST_DOMAIN
                     )
                 ).to.be.revertedWithCustomError(ctx.pause!, 'IsPaused')
             })
@@ -83,7 +87,8 @@ describe('TrustedIssuersRegistry', () => {
                             IssuerType.ROOT_TAO,
                             randomBytes32(),
                             ZeroHash,
-                            ZeroHash
+                            ZeroHash,
+                            TEST_DOMAIN
                         )
                 ).to.be.revertedWithCustomError(
                     ctx.trustedIssuersRegistryFacet,
@@ -102,7 +107,8 @@ describe('TrustedIssuersRegistry', () => {
                         IssuerType.NONE,
                         randomBytes32(),
                         ZeroHash,
-                        ZeroHash
+                        ZeroHash,
+                        TEST_DOMAIN
                     )
                 ).to.be.revertedWithCustomError(
                     ctx.trustedIssuersRegistryFacet,
@@ -119,7 +125,8 @@ describe('TrustedIssuersRegistry', () => {
                         IssuerType.ROOT_TAO,
                         ZeroHash,
                         ZeroHash,
-                        ZeroHash
+                        ZeroHash,
+                        TEST_DOMAIN
                     )
                 ).to.be.revertedWithCustomError(
                     ctx.trustedIssuersRegistryFacet,
@@ -137,7 +144,8 @@ describe('TrustedIssuersRegistry', () => {
                     IssuerType.ROOT_TAO,
                     sharedRevisionId,
                     ZeroHash,
-                    ZeroHash
+                    ZeroHash,
+                    TEST_DOMAIN
                 )
 
                 // Bob tries to use the same revision ID
@@ -149,7 +157,8 @@ describe('TrustedIssuersRegistry', () => {
                             IssuerType.ROOT_TAO,
                             sharedRevisionId,
                             ZeroHash,
-                            ZeroHash
+                            ZeroHash,
+                            TEST_DOMAIN
                         )
                 ).to.be.revertedWithCustomError(
                     ctx.trustedIssuersRegistryFacet,
@@ -170,7 +179,8 @@ describe('TrustedIssuersRegistry', () => {
                             IssuerType.ROOT_TAO,
                             revisionId,
                             ZeroHash,
-                            ZeroHash
+                            ZeroHash,
+                            TEST_DOMAIN
                         )
                     ).to.not.be.reverted
                 })
@@ -186,7 +196,8 @@ describe('TrustedIssuersRegistry', () => {
                                 IssuerType.ROOT_TAO,
                                 randomBytes32(),
                                 ZeroHash,
-                                ZeroHash
+                                ZeroHash,
+                                TEST_DOMAIN
                             )
                     ).to.be.revertedWithCustomError(
                         ctx.trustedIssuersRegistryFacet,
@@ -196,7 +207,7 @@ describe('TrustedIssuersRegistry', () => {
             })
 
             describe('TAO/TI Controller Validation', () => {
-                it.skip('reverts when sender does not control the TAO DID', async () => {
+                it('reverts when sender does not control the TAO DID', async () => {
                     const ctx = await loadFixture(deployWithDidsFixture)
                     const builder = new TrustedIssuerTestBuilder(ctx)
                     const rootTao = await builder.createRootTao(ctx.adminDid)
@@ -209,11 +220,12 @@ describe('TrustedIssuersRegistry', () => {
                                 IssuerType.TAO,
                                 randomBytes32(),
                                 ctx.adminDid,
-                                rootTao
+                                rootTao,
+                                TEST_DOMAIN
                             )
                     ).to.be.revertedWithCustomError(
-                        ctx.didRegistry,
-                        'DidIsNotControlledBy'
+                        ctx.trustedIssuersRegistryFacet,
+                        'ControllerNotAuthorized'
                     )
                 })
 
@@ -229,7 +241,8 @@ describe('TrustedIssuersRegistry', () => {
                                 IssuerType.TI,
                                 randomBytes32(),
                                 ctx.bobDid,
-                                randomBytes32()
+                                randomBytes32(),
+                                TEST_DOMAIN
                             )
                     ).to.be.revertedWithCustomError(
                         ctx.trustedIssuersRegistryFacet,
@@ -239,7 +252,7 @@ describe('TrustedIssuersRegistry', () => {
             })
 
             describe('Trust Chain Validation', () => {
-                it.skip('prevents switching trust chains using another TAO accreditation of the same DID', async () => {
+                it('prevents switching trust chains using another TAO accreditation of the same DID (ISBECORE-596)', async () => {
                     const ctx = await loadFixture(deployWithDidsFixture)
                     const builder = new TrustedIssuerTestBuilder(ctx)
                     const tiDid = await createDidDocument(
@@ -288,9 +301,13 @@ describe('TrustedIssuersRegistry', () => {
                                 IssuerType.TI,
                                 tiId,
                                 ctx.bobDid,
-                                secondTao
+                                secondTao,
+                                TEST_DOMAIN
                             )
-                    ).to.be.reverted
+                    ).to.be.revertedWithCustomError(
+                        ctx.trustedIssuersRegistryFacet,
+                        'SenderIsNotTaoOrRootTaoOf'
+                    )
 
                     const latest =
                         await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
@@ -326,7 +343,8 @@ describe('TrustedIssuersRegistry', () => {
                                 IssuerType.TI,
                                 tiRevisionId,
                                 ctx.bobDid,
-                                bobRootTao
+                                bobRootTao,
+                                TEST_DOMAIN
                             )
                     )
                         .to.be.revertedWithCustomError(
@@ -405,43 +423,137 @@ describe('TrustedIssuersRegistry', () => {
                     expect(total).to.equal(1)
                 })
 
-                it.skip('preserves the original TAO when ROOT_TAO updates a TI', async () => {
-                    const ctx = await loadFixture(deployWithDidsFixture)
-                    const builder = new TrustedIssuerTestBuilder(ctx)
-
-                    // Create hierarchy
-                    const { rootTaoRevisionId, tiRevisionId } =
-                        await builder.createCompleteHierarchy()
-
-                    // Admin is already controller of Alice (from fixture)
-
-                    // Admin (ROOT_TAO) updates Alice's attribute
-                    await expect(
-                        ctx.trustedIssuersRegistry.setAttributeMetadata(
+                describe('ROOT_TAO updating an accreditation of its chain (ISBECORE-598)', () => {
+                    // Alice is a ROOT_TAO without the admin role, Bob a TAO under her and
+                    // tiDid a TI accredited by Bob
+                    async function rootTaoHierarchy() {
+                        const ctx = await loadFixture(deployWithDidsFixture)
+                        const builder = new TrustedIssuerTestBuilder(ctx)
+                        const tiDid = await createDidDocument(
+                            ctx.didRegistry,
+                            ctx.wallet.deriveChild(1),
+                            ctx.notBefore,
+                            ctx.notAfter
+                        )
+                        const rootTaoId = await builder.createRootTao(
+                            ctx.aliceDid
+                        )
+                        const taoId = await builder.createTao(
+                            ctx.bobDid,
                             ctx.aliceDid,
+                            rootTaoId,
+                            ctx.alice
+                        )
+                        const tiId = await builder.createTi(
+                            tiDid,
+                            ctx.bobDid,
+                            taoId,
+                            ctx.bob
+                        )
+                        return { ctx, tiDid, rootTaoId, taoId, tiId }
+                    }
+
+                    it('GIVEN a TI issued by TAO Bob under ROOT_TAO Alice WHEN Alice updates it THEN its TAO is still Bob', async () => {
+                        const { ctx, tiDid, rootTaoId, tiId } =
+                            await rootTaoHierarchy()
+
+                        await expect(
+                            ctx.trustedIssuersRegistry
+                                .connect(ctx.alice)
+                                .setAttributeMetadata(
+                                    tiDid,
+                                    IssuerType.TI,
+                                    tiId,
+                                    ctx.aliceDid,
+                                    rootTaoId,
+                                    TEST_DOMAIN
+                                )
+                        ).to.not.be.reverted
+
+                        const latest =
+                            await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                                tiDid,
+                                tiId
+                            )
+                        expect(latest.tao).to.equal(ctx.bobDid)
+                        expect(latest.rootTao).to.equal(ctx.aliceDid)
+                    })
+
+                    it('GIVEN a TAO accreditation issued directly by ROOT_TAO Alice WHEN Alice updates it THEN its issuer is still Alice', async () => {
+                        const { ctx, rootTaoId, taoId } =
+                            await rootTaoHierarchy()
+
+                        await expect(
+                            ctx.trustedIssuersRegistry
+                                .connect(ctx.alice)
+                                .setAttributeMetadata(
+                                    ctx.bobDid,
+                                    IssuerType.TAO,
+                                    taoId,
+                                    ctx.aliceDid,
+                                    rootTaoId,
+                                    TEST_DOMAIN
+                                )
+                        ).to.not.be.reverted
+
+                        const latest =
+                            await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                                ctx.bobDid,
+                                taoId
+                            )
+                        expect(latest.tao).to.equal(ctx.aliceDid)
+                        expect(latest.rootTao).to.equal(ctx.aliceDid)
+                    })
+
+                    it('GIVEN a TI issued by Bob WHEN ROOT_TAO Alice changes its type to TAO THEN its TAO is still Bob', async () => {
+                        const { ctx, tiDid, rootTaoId, tiId } =
+                            await rootTaoHierarchy()
+
+                        await ctx.trustedIssuersRegistry
+                            .connect(ctx.alice)
+                            .setAttributeMetadata(
+                                tiDid,
+                                IssuerType.TAO,
+                                tiId,
+                                ctx.aliceDid,
+                                rootTaoId,
+                                TEST_DOMAIN
+                            )
+
+                        const latest =
+                            await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                                tiDid,
+                                tiId
+                            )
+                        expect(latest.issuerType).to.equal(IssuerType.TAO)
+                        expect(latest.tao).to.equal(ctx.bobDid)
+                        expect(latest.rootTao).to.equal(ctx.aliceDid)
+                    })
+
+                    it('GIVEN a TI issued by Bob WHEN the admin updates it with its own ROOT_TAO THEN the admin can move it to its chain', async () => {
+                        const { ctx, tiDid, tiId } = await rootTaoHierarchy()
+                        const builder = new TrustedIssuerTestBuilder(ctx)
+                        const adminRootTao = await builder.createRootTao(
+                            ctx.adminDid
+                        )
+
+                        await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                            tiDid,
                             IssuerType.TI,
-                            tiRevisionId,
+                            tiId,
                             ctx.adminDid,
-                            rootTaoRevisionId
+                            adminRootTao,
+                            TEST_DOMAIN
                         )
-                    ).to.not.be.reverted
 
-                    // Verify new revision was created
-                    const [, total] =
-                        await ctx.trustedIssuersRegistry.getIssuerAttributeRevisions(
-                            ctx.aliceDid,
-                            tiRevisionId,
-                            1,
-                            10
-                        )
-                    expect(total).to.equal(2) // Original + updated
-
-                    const latest =
-                        await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
-                            ctx.aliceDid,
-                            tiRevisionId
-                        )
-                    expect(latest.tao).to.equal(ctx.bobDid)
+                        const latest =
+                            await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                                tiDid,
+                                tiId
+                            )
+                        expect(latest.tao).to.equal(ctx.adminDid)
+                        expect(latest.rootTao).to.equal(ctx.adminDid)
+                    })
                 })
 
                 it('allows update via taoDid trust chain (line 503)', async () => {
@@ -461,7 +573,8 @@ describe('TrustedIssuersRegistry', () => {
                                 IssuerType.TI,
                                 tiRevisionId,
                                 ctx.bobDid,
-                                taoRevisionId
+                                taoRevisionId,
+                                TEST_DOMAIN
                             )
                     ).to.not.be.reverted
 
@@ -489,7 +602,8 @@ describe('TrustedIssuersRegistry', () => {
                     IssuerType.REVOKED,
                     rootTao,
                     ctx.bobDid,
-                    rootTao
+                    rootTao,
+                    TEST_DOMAIN
                 )
 
                 await expect(
@@ -500,7 +614,8 @@ describe('TrustedIssuersRegistry', () => {
                             IssuerType.TAO,
                             randomBytes32(),
                             ctx.bobDid,
-                            rootTao
+                            rootTao,
+                            TEST_DOMAIN
                         )
                 ).to.be.revertedWithCustomError(
                     ctx.trustedIssuersRegistryFacet,
@@ -524,7 +639,8 @@ describe('TrustedIssuersRegistry', () => {
                         IssuerType.REVOKED,
                         taoId,
                         ctx.adminDid,
-                        rootTao
+                        rootTao,
+                        TEST_DOMAIN
                     )
                     return { ctx, builder, rootTao, taoId }
                 }
@@ -544,7 +660,8 @@ describe('TrustedIssuersRegistry', () => {
                         IssuerType.TI,
                         taoId,
                         ctx.adminDid,
-                        rootTao
+                        rootTao,
+                        TEST_DOMAIN
                     )
 
                     const latest =
@@ -564,7 +681,8 @@ describe('TrustedIssuersRegistry', () => {
                             IssuerType.TI,
                             taoId,
                             ctx.adminDid,
-                            rootTao
+                            rootTao,
+                            TEST_DOMAIN
                         )
                     )
                         .to.be.revertedWithCustomError(
@@ -590,7 +708,8 @@ describe('TrustedIssuersRegistry', () => {
                             IssuerType.REVOKED,
                             taoId,
                             ctx.adminDid,
-                            rootTao
+                            rootTao,
+                            TEST_DOMAIN
                         )
                     ).to.be.revertedWithCustomError(
                         ctx.trustedIssuersRegistryFacet,
@@ -646,7 +765,8 @@ describe('TrustedIssuersRegistry', () => {
                         IssuerType.ROOT_TAO,
                         uniqueRevisionId,
                         ZeroHash,
-                        ZeroHash
+                        ZeroHash,
+                        TEST_DOMAIN
                     )
 
                 await validator.expectAttributeMetadataSet(tx, {
@@ -658,6 +778,7 @@ describe('TrustedIssuersRegistry', () => {
                     attributeId: uniqueRevisionId,
                     newRevisionId: uniqueRevisionId,
                     rootTaoDid: ctx.adminDid,
+                    domain: TEST_DOMAIN,
                 })
 
                 const attribute =
@@ -679,7 +800,8 @@ describe('TrustedIssuersRegistry', () => {
                     IssuerType.ROOT_TAO,
                     sharedRevisionId,
                     ZeroHash,
-                    ZeroHash
+                    ZeroHash,
+                    TEST_DOMAIN
                 )
 
                 // Verify it's owned by admin
@@ -703,7 +825,8 @@ describe('TrustedIssuersRegistry', () => {
                             IssuerType.TI,
                             sharedRevisionId, // COLLISION
                             ctx.bobDid,
-                            bobRootTao
+                            bobRootTao,
+                            TEST_DOMAIN
                         )
                 ).to.be.revertedWithCustomError(
                     ctx.trustedIssuersRegistryFacet,
@@ -766,7 +889,8 @@ describe('TrustedIssuersRegistry', () => {
                         IssuerType.ROOT_TAO,
                         revisionId,
                         ZeroHash,
-                        ZeroHash
+                        ZeroHash,
+                        TEST_DOMAIN
                     )
 
                 await validator.expectAttributeMetadataSet(tx, {
@@ -778,6 +902,7 @@ describe('TrustedIssuersRegistry', () => {
                     attributeId: revisionId,
                     newRevisionId: revisionId,
                     rootTaoDid: ctx.adminDid,
+                    domain: TEST_DOMAIN,
                 })
             })
 
@@ -793,7 +918,8 @@ describe('TrustedIssuersRegistry', () => {
                     IssuerType.ROOT_TAO,
                     rootTao,
                     ZeroHash,
-                    ZeroHash
+                    ZeroHash,
+                    TEST_DOMAIN
                 )
 
                 const tiRevision = randomBytes32()
@@ -803,7 +929,8 @@ describe('TrustedIssuersRegistry', () => {
                         IssuerType.TI,
                         tiRevision,
                         ZeroHash,
-                        rootTao
+                        rootTao,
+                        TEST_DOMAIN
                     )
 
                 await validator.expectAttributeMetadataSet(tx, {
@@ -815,6 +942,7 @@ describe('TrustedIssuersRegistry', () => {
                     attributeId: tiRevision,
                     newRevisionId: tiRevision,
                     rootTaoDid: ZeroHash,
+                    domain: TEST_DOMAIN,
                 })
             })
 
@@ -835,7 +963,8 @@ describe('TrustedIssuersRegistry', () => {
                     IssuerType.TI,
                     initialTi, // Same revision ID triggers update
                     ZeroHash,
-                    rootTao
+                    rootTao,
+                    TEST_DOMAIN
                 )
 
                 // Verify latest revision updated (should be a new hash, not initialTi)
@@ -957,7 +1086,8 @@ describe('TrustedIssuersRegistry', () => {
                     IssuerType.TI,
                     randomBytes32(),
                     ctx.adminDid,
-                    adminAttr
+                    adminAttr,
+                    TEST_DOMAIN
                 )
 
                 // Now try to set data for Bob's attribute using Admin's DID (mismatch)
@@ -1009,7 +1139,8 @@ describe('TrustedIssuersRegistry', () => {
                     IssuerType.ROOT_TAO,
                     rootTaoRevisionId,
                     ZeroHash,
-                    ZeroHash
+                    ZeroHash,
+                    TEST_DOMAIN
                 )
 
                 // STEP 2: Create TI attribute
@@ -1019,7 +1150,8 @@ describe('TrustedIssuersRegistry', () => {
                     IssuerType.TI,
                     tiAttributeId,
                     ZeroHash,
-                    rootTaoRevisionId
+                    rootTaoRevisionId,
+                    TEST_DOMAIN
                 )
 
                 // STEP 3: Add data revision
@@ -1360,7 +1492,7 @@ describe('TrustedIssuersRegistry', () => {
                 expect(attr.did).to.equal(ZeroHash) // Empty struct
             })
 
-            it.skip('returns empty struct when revisionId belongs to another attribute of the same DID', async () => {
+            it('returns empty struct when revisionId belongs to another attribute of the same DID (ISBECORE-595)', async () => {
                 const ctx = await loadFixture(deployWithDidsFixture)
                 const builder = new TrustedIssuerTestBuilder(ctx)
 
@@ -1422,6 +1554,86 @@ describe('TrustedIssuersRegistry', () => {
             })
         })
 
+        describe('attribute and revision identifiers (ISBECORE-601)', () => {
+            /** Attribute A1 of the admin with the revisions A1, R1 and R2 */
+            const attributeWithRevisions = async () => {
+                const ctx = await loadFixture(deployWithDidsFixture)
+                const builder = new TrustedIssuerTestBuilder(ctx)
+                const a1 = await builder.createTi(
+                    ctx.adminDid,
+                    ZeroHash,
+                    ZeroHash
+                )
+                const r1 = await builder.addAttributeData(
+                    ctx.adminDid,
+                    a1,
+                    '0x01'
+                )
+                const r2 = await builder.addAttributeData(
+                    ctx.adminDid,
+                    a1,
+                    '0x02'
+                )
+                return { ctx, a1, r1, r2 }
+            }
+
+            it('GIVEN revisions A1, R1 and R2 WHEN querying R2 of A1 THEN it returns attribute A1 and revision R2', async () => {
+                const { ctx, a1, r2 } = await attributeWithRevisions()
+
+                const attr =
+                    await ctx.trustedIssuersRegistry.getRevisionAttribute(
+                        ctx.adminDid,
+                        a1,
+                        r2
+                    )
+
+                expect(attr.attributeId).to.equal(a1)
+                expect(attr.revisionId).to.equal(r2)
+                expect(attr.attribData).to.equal('0x02')
+            })
+
+            it('GIVEN revisions A1, R1 and R2 WHEN querying the latest revision of A1 THEN it returns attribute A1 and revision R2', async () => {
+                const { ctx, a1, r2 } = await attributeWithRevisions()
+
+                const attr =
+                    await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                        ctx.adminDid,
+                        a1
+                    )
+
+                expect(attr.attributeId).to.equal(a1)
+                expect(attr.revisionId).to.equal(r2)
+            })
+
+            it('GIVEN an attribute A1 WHEN querying revision A1 of A1 THEN it returns attribute A1 and revision A1', async () => {
+                const { ctx, a1 } = await attributeWithRevisions()
+
+                const attr =
+                    await ctx.trustedIssuersRegistry.getRevisionAttribute(
+                        ctx.adminDid,
+                        a1,
+                        a1
+                    )
+
+                expect(attr.attributeId).to.equal(a1)
+                expect(attr.revisionId).to.equal(a1)
+            })
+
+            it('GIVEN revisions A1, R1 and R2 WHEN the attribute is identified by R1 THEN R2 is still found as a revision of A1', async () => {
+                const { ctx, a1, r1, r2 } = await attributeWithRevisions()
+
+                const attr =
+                    await ctx.trustedIssuersRegistry.getRevisionAttribute(
+                        ctx.adminDid,
+                        r1,
+                        r2
+                    )
+
+                expect(attr.attributeId).to.equal(a1)
+                expect(attr.revisionId).to.equal(r2)
+            })
+        })
+
         describe('getLatestRevisionAttribute', () => {
             it('returns empty struct for non-existent attribute', async () => {
                 const ctx = await loadFixture(deployWithDidsFixture)
@@ -1454,6 +1666,446 @@ describe('TrustedIssuersRegistry', () => {
 
                 expect(attr.did).to.equal(ctx.adminDid)
                 expect(attr.attribData).to.equal(data)
+            })
+        })
+    })
+
+    describe('Domain of the accreditations (ISBECORE-594)', () => {
+        // educación = TEST_DOMAIN, salud = OTHER_DOMAIN
+        const setRootTao = async (
+            ctx: Awaited<ReturnType<typeof deployWithDidsFixture>>,
+            did: string,
+            domain: string
+        ) => {
+            const id = randomBytes32()
+            await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                did,
+                IssuerType.ROOT_TAO,
+                id,
+                ZeroHash,
+                ZeroHash,
+                domain
+            )
+            return id
+        }
+
+        it('GIVEN a ROOT_TAO in a domain WHEN its holder accredits a TAO THEN the TAO inherits the domain', async () => {
+            const ctx = await loadFixture(deployWithDidsFixture)
+            const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
+
+            const taoId = randomBytes32()
+            await ctx.trustedIssuersRegistry
+                .connect(ctx.bob)
+                .setAttributeMetadata(
+                    ctx.aliceDid,
+                    IssuerType.TAO,
+                    taoId,
+                    ctx.bobDid,
+                    rootTao,
+                    TEST_DOMAIN
+                )
+
+            const root =
+                await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                    ctx.bobDid,
+                    rootTao
+                )
+            const tao =
+                await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                    ctx.aliceDid,
+                    taoId
+                )
+            expect(root.domain).to.equal(TEST_DOMAIN)
+            expect(tao.domain).to.equal(TEST_DOMAIN)
+        })
+
+        it('GIVEN an entity with a ROOT_TAO in educación and a TI in salud WHEN it accredits a TAO in salud THEN it is rejected', async () => {
+            const ctx = await loadFixture(deployWithDidsFixture)
+            const bobRootTaoEducacion = await setRootTao(
+                ctx,
+                ctx.bobDid,
+                TEST_DOMAIN
+            )
+            const adminRootTaoSalud = await setRootTao(
+                ctx,
+                ctx.adminDid,
+                OTHER_DOMAIN
+            )
+            const bobTiSalud = randomBytes32()
+            await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                ctx.bobDid,
+                IssuerType.TI,
+                bobTiSalud,
+                ctx.adminDid,
+                adminRootTaoSalud,
+                OTHER_DOMAIN
+            )
+
+            // With the ROOT_TAO of educación
+            await expect(
+                ctx.trustedIssuersRegistry
+                    .connect(ctx.bob)
+                    .setAttributeMetadata(
+                        ctx.aliceDid,
+                        IssuerType.TAO,
+                        randomBytes32(),
+                        ctx.bobDid,
+                        bobRootTaoEducacion,
+                        OTHER_DOMAIN
+                    )
+            )
+                .to.be.revertedWithCustomError(
+                    ctx.trustedIssuersRegistryFacet,
+                    'DomainMismatch'
+                )
+                .withArgs(OTHER_DOMAIN, TEST_DOMAIN)
+
+            // With the TI of salud
+            await expect(
+                ctx.trustedIssuersRegistry
+                    .connect(ctx.bob)
+                    .setAttributeMetadata(
+                        ctx.aliceDid,
+                        IssuerType.TAO,
+                        randomBytes32(),
+                        ctx.bobDid,
+                        bobTiSalud,
+                        OTHER_DOMAIN
+                    )
+            ).to.be.revertedWithCustomError(
+                ctx.trustedIssuersRegistryFacet,
+                'SenderIsNotTaoOrRootTao'
+            )
+        })
+
+        it('GIVEN a TAO accreditation in salud WHEN its accreditor updates it with its ROOT_TAO of educación THEN it is rejected and the accreditation does not change', async () => {
+            const ctx = await loadFixture(deployWithDidsFixture)
+            const bobRootTaoEducacion = await setRootTao(
+                ctx,
+                ctx.bobDid,
+                TEST_DOMAIN
+            )
+            const bobRootTaoSalud = await setRootTao(
+                ctx,
+                ctx.bobDid,
+                OTHER_DOMAIN
+            )
+            const aliceTaoSalud = randomBytes32()
+            await ctx.trustedIssuersRegistry
+                .connect(ctx.bob)
+                .setAttributeMetadata(
+                    ctx.aliceDid,
+                    IssuerType.TAO,
+                    aliceTaoSalud,
+                    ctx.bobDid,
+                    bobRootTaoSalud,
+                    OTHER_DOMAIN
+                )
+
+            await expect(
+                ctx.trustedIssuersRegistry
+                    .connect(ctx.bob)
+                    .setAttributeMetadata(
+                        ctx.aliceDid,
+                        IssuerType.TI,
+                        aliceTaoSalud,
+                        ctx.bobDid,
+                        bobRootTaoEducacion,
+                        TEST_DOMAIN
+                    )
+            )
+                .to.be.revertedWithCustomError(
+                    ctx.trustedIssuersRegistryFacet,
+                    'DomainMismatch'
+                )
+                .withArgs(TEST_DOMAIN, OTHER_DOMAIN)
+
+            const tao =
+                await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                    ctx.aliceDid,
+                    aliceTaoSalud
+                )
+            expect(tao.issuerType).to.equal(IssuerType.TAO)
+            expect(tao.domain).to.equal(OTHER_DOMAIN)
+        })
+
+        it('GIVEN a TAO accreditation in a domain WHEN its accreditor updates it in the same domain THEN it is updated', async () => {
+            const ctx = await loadFixture(deployWithDidsFixture)
+            const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
+            const taoId = randomBytes32()
+            const bob = ctx.trustedIssuersRegistry.connect(ctx.bob)
+            await bob.setAttributeMetadata(
+                ctx.aliceDid,
+                IssuerType.TAO,
+                taoId,
+                ctx.bobDid,
+                rootTao,
+                TEST_DOMAIN
+            )
+
+            await expect(
+                bob.setAttributeMetadata(
+                    ctx.aliceDid,
+                    IssuerType.REVOKED,
+                    taoId,
+                    ctx.bobDid,
+                    rootTao,
+                    TEST_DOMAIN
+                )
+            ).to.not.be.reverted
+
+            const tao =
+                await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                    ctx.aliceDid,
+                    taoId
+                )
+            expect(tao.issuerType).to.equal(IssuerType.REVOKED)
+            expect(tao.domain).to.equal(TEST_DOMAIN)
+        })
+
+        it('GIVEN the admin WHEN it accredits under a TAO of another domain THEN it is rejected too', async () => {
+            const ctx = await loadFixture(deployWithDidsFixture)
+            const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
+
+            await expect(
+                ctx.trustedIssuersRegistry.setAttributeMetadata(
+                    ctx.aliceDid,
+                    IssuerType.TI,
+                    randomBytes32(),
+                    ctx.bobDid,
+                    rootTao,
+                    OTHER_DOMAIN
+                )
+            )
+                .to.be.revertedWithCustomError(
+                    ctx.trustedIssuersRegistryFacet,
+                    'DomainMismatch'
+                )
+                .withArgs(OTHER_DOMAIN, TEST_DOMAIN)
+        })
+
+        it('GIVEN a zero domain WHEN calling setAttributeMetadata THEN it fails with InvalidDomain', async () => {
+            const ctx = await loadFixture(deployWithDidsFixture)
+
+            await expect(
+                ctx.trustedIssuersRegistry.setAttributeMetadata(
+                    ctx.adminDid,
+                    IssuerType.ROOT_TAO,
+                    randomBytes32(),
+                    ZeroHash,
+                    ZeroHash,
+                    ZeroHash
+                )
+            ).to.be.revertedWithCustomError(
+                ctx.trustedIssuersRegistryFacet,
+                'InvalidDomain'
+            )
+        })
+
+        it('GIVEN an accreditation with a domain WHEN its holder adds the data THEN the new revision keeps the domain and the event carries it', async () => {
+            const ctx = await loadFixture(deployWithDidsFixture)
+            const validator = new EventValidator(
+                ctx.trustedIssuersRegistryFacet.interface
+            )
+            const rootTao = randomBytes32()
+            const tx = await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                ctx.bobDid,
+                IssuerType.ROOT_TAO,
+                rootTao,
+                ZeroHash,
+                ZeroHash,
+                OTHER_DOMAIN
+            )
+            await validator.expectAttributeMetadataSet(tx, {
+                did: ctx.bobDid,
+                issuerType: IssuerType.ROOT_TAO.toString(),
+                revisionId: rootTao,
+                taoDid: ctx.bobDid,
+                attributeIdTao: ZeroHash,
+                attributeId: rootTao,
+                newRevisionId: rootTao,
+                rootTaoDid: ctx.bobDid,
+                domain: OTHER_DOMAIN,
+            })
+
+            await ctx.trustedIssuersRegistry
+                .connect(ctx.bob)
+                .setAttributeData(ctx.bobDid, rootTao, '0xbeef')
+
+            const latest =
+                await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                    ctx.bobDid,
+                    rootTao
+                )
+            expect(latest.attribData).to.equal('0xbeef')
+            expect(latest.domain).to.equal(OTHER_DOMAIN)
+        })
+
+        describe('GIVEN accreditations written before the domain was stored', () => {
+            // Storage of the TIR (_ISSUER_STORAGE_POSITION): attributeMetadataStore is the
+            // third member of Issuers and domain the sixth slot of AttributeMetadata
+            const ISSUER_STORAGE_POSITION =
+                0x68cda611a370aa0f838913dcacf77607f50aaf4928b5c181b28a027aee7c4500n
+            const ATTRIBUTE_METADATA_STORE_SLOT = ISSUER_STORAGE_POSITION + 2n
+            const DOMAIN_OFFSET = 5n
+
+            /** Leaves a revision as it was before the upgrade: without domain */
+            const clearDomain = async (
+                ctx: Awaited<ReturnType<typeof deployWithDidsFixture>>,
+                revisionId: string
+            ) => {
+                const base = BigInt(
+                    keccak256(
+                        AbiCoder.defaultAbiCoder().encode(
+                            ['bytes32', 'uint256'],
+                            [revisionId, ATTRIBUTE_METADATA_STORE_SLOT]
+                        )
+                    )
+                )
+                await network.provider.send('hardhat_setStorageAt', [
+                    await ctx.trustedIssuersRegistry.getAddress(),
+                    toQuantity(base + DOMAIN_OFFSET),
+                    ZeroHash,
+                ])
+            }
+
+            it('GIVEN a legacy ROOT_TAO WHEN its holder accredits a TAO THEN it fails with DomainMismatch', async () => {
+                const ctx = await loadFixture(deployWithDidsFixture)
+                const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
+                await clearDomain(ctx, rootTao)
+
+                await expect(
+                    ctx.trustedIssuersRegistry
+                        .connect(ctx.bob)
+                        .setAttributeMetadata(
+                            ctx.aliceDid,
+                            IssuerType.TAO,
+                            randomBytes32(),
+                            ctx.bobDid,
+                            rootTao,
+                            OTHER_DOMAIN
+                        )
+                )
+                    .to.be.revertedWithCustomError(
+                        ctx.trustedIssuersRegistryFacet,
+                        'DomainMismatch'
+                    )
+                    .withArgs(OTHER_DOMAIN, ZeroHash)
+            })
+
+            it('GIVEN a legacy ROOT_TAO WHEN the admin accredits a TAO under it THEN it fails with DomainMismatch too', async () => {
+                const ctx = await loadFixture(deployWithDidsFixture)
+                const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
+                await clearDomain(ctx, rootTao)
+
+                await expect(
+                    ctx.trustedIssuersRegistry.setAttributeMetadata(
+                        ctx.aliceDid,
+                        IssuerType.TAO,
+                        randomBytes32(),
+                        ctx.bobDid,
+                        rootTao,
+                        OTHER_DOMAIN
+                    )
+                )
+                    .to.be.revertedWithCustomError(
+                        ctx.trustedIssuersRegistryFacet,
+                        'DomainMismatch'
+                    )
+                    .withArgs(OTHER_DOMAIN, ZeroHash)
+            })
+
+            it('GIVEN a legacy chain WHEN it gets a domain from the ROOT_TAO down THEN the TAO can revoke its TI again and the TI takes the domain', async () => {
+                const ctx = await loadFixture(deployWithDidsFixture)
+                const rootTao = await setRootTao(ctx, ctx.adminDid, TEST_DOMAIN)
+                const bobTao = randomBytes32()
+                await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                    ctx.bobDid,
+                    IssuerType.TAO,
+                    bobTao,
+                    ctx.adminDid,
+                    rootTao,
+                    TEST_DOMAIN
+                )
+                const bob = ctx.trustedIssuersRegistry.connect(ctx.bob)
+                const aliceTi = randomBytes32()
+                await bob.setAttributeMetadata(
+                    ctx.aliceDid,
+                    IssuerType.TI,
+                    aliceTi,
+                    ctx.bobDid,
+                    bobTao,
+                    TEST_DOMAIN
+                )
+                await clearDomain(ctx, rootTao)
+                await clearDomain(ctx, bobTao)
+                await clearDomain(ctx, aliceTi)
+                const revokeTi = () =>
+                    bob.setAttributeMetadata(
+                        ctx.aliceDid,
+                        IssuerType.REVOKED,
+                        aliceTi,
+                        ctx.bobDid,
+                        bobTao,
+                        TEST_DOMAIN
+                    )
+
+                // Without a domain in the chain nothing can be done under it
+                await expect(revokeTi())
+                    .to.be.revertedWithCustomError(
+                        ctx.trustedIssuersRegistryFacet,
+                        'DomainMismatch'
+                    )
+                    .withArgs(TEST_DOMAIN, ZeroHash)
+
+                // Migration from the top down: the ROOT_TAO, then the TAO under it
+                await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                    ctx.adminDid,
+                    IssuerType.ROOT_TAO,
+                    rootTao,
+                    ZeroHash,
+                    ZeroHash,
+                    TEST_DOMAIN
+                )
+                await ctx.trustedIssuersRegistry.setAttributeMetadata(
+                    ctx.bobDid,
+                    IssuerType.TAO,
+                    bobTao,
+                    ctx.adminDid,
+                    rootTao,
+                    TEST_DOMAIN
+                )
+
+                await expect(revokeTi()).to.not.be.reverted
+                const ti =
+                    await ctx.trustedIssuersRegistry.getLatestRevisionAttribute(
+                        ctx.aliceDid,
+                        aliceTi
+                    )
+                expect(ti.issuerType).to.equal(IssuerType.REVOKED)
+                expect(ti.domain).to.equal(TEST_DOMAIN)
+            })
+
+            it('GIVEN a legacy TAO WHEN it accredits with a zero domain THEN it fails with InvalidDomain', async () => {
+                const ctx = await loadFixture(deployWithDidsFixture)
+                const rootTao = await setRootTao(ctx, ctx.bobDid, TEST_DOMAIN)
+                await clearDomain(ctx, rootTao)
+
+                await expect(
+                    ctx.trustedIssuersRegistry
+                        .connect(ctx.bob)
+                        .setAttributeMetadata(
+                            ctx.aliceDid,
+                            IssuerType.TAO,
+                            randomBytes32(),
+                            ctx.bobDid,
+                            rootTao,
+                            ZeroHash
+                        )
+                ).to.be.revertedWithCustomError(
+                    ctx.trustedIssuersRegistryFacet,
+                    'InvalidDomain'
+                )
             })
         })
     })

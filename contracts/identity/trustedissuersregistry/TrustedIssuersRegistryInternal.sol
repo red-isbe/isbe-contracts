@@ -24,6 +24,7 @@ import {
     _buildAttributeMetadata
 } from './Types.sol';
 import {DidControllerInternal} from '../didregistry/DidControllerInternal.sol';
+import {IDidController} from '../didregistry/interfaces/IDidController.sol';
 import {ITrustedIssuersRegistry} from './ITrustedIssuersRegistry.sol';
 import {LibCommon} from '../../core/LibCommon.sol';
 import {_ISSUER_STORAGE_POSITION} from '../../constants/storagePositions.sol';
@@ -81,13 +82,15 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
      * @param _revisionId Attribute revision identifier
      * @param _taoDid TAO DID associated with the attribute
      * @param _attributeIdTao Attribute ID for TAO validation
+     * @param _domain Domain of the attribute
      */
     function _setAttributeMetadata(
         bytes32 _did,
         IssuerType _issuerType,
         bytes32 _revisionId,
         bytes32 _taoDid,
-        bytes32 _attributeIdTao
+        bytes32 _attributeIdTao,
+        bytes32 _domain
     )
         internal
         returns (
@@ -121,23 +124,33 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
         // A revoked accreditation is final, also for the admin (ISBECORE-599)
         _checkNotRevoked($, _did, attributeId_, lastRevisionId);
 
-        // Resolve TAO hierarchy
+        // Resolve the presented TAO accreditation and the trust chain to store
         taoHierarchy_ = _resolveTaoHierarchy(
             $,
             _issuerType,
             _did,
             _taoDid,
-            _attributeIdTao
+            _attributeIdTao,
+            _domain,
+            lastRevisionId
         );
 
-        // Validate permissions
+        // Validate permissions against what the sender presents
         _checkEligibility(
             $,
             _did,
             lastRevisionId,
             _issuerType,
-            taoHierarchy_.taoDid,
+            _taoDid,
             taoHierarchy_.lastRevisionIdTao
+        );
+
+        // Validate the domain (applies to the admin too) and resolve the one to store
+        taoHierarchy_.domain = _checkDomain(
+            $,
+            _domain,
+            taoHierarchy_.domain,
+            lastRevisionId
         );
 
         // Add new revision without data
@@ -148,6 +161,7 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
             _issuerType,
             taoHierarchy_.taoDid,
             taoHierarchy_.rootTaoDid,
+            taoHierarchy_.domain,
             ''
         );
     }
@@ -186,6 +200,7 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
             lastAttrMetadata.issuerType,
             lastAttrMetadata.taoDid,
             lastAttrMetadata.rootTaoDid,
+            lastAttrMetadata.domain,
             _attributeData
         );
     }
@@ -199,6 +214,7 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
      * @param _issuerType Type of issuer (ROOT_TAO, TAO)
      * @param _taoDid Tao DID associated with the attribute
      * @param _rootTaoDid Root TAO DID
+     * @param _domain Domain of the attribute
      * @param _attributeData Attribute data payload
      */
     function _addRevision(
@@ -208,6 +224,7 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
         IssuerType _issuerType,
         bytes32 _taoDid,
         bytes32 _rootTaoDid,
+        bytes32 _domain,
         bytes memory _attributeData
     ) internal {
         Issuers storage $ = _issuerStorage();
@@ -228,7 +245,8 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
             _attributeId,
             _issuerType,
             _taoDid,
-            _rootTaoDid
+            _rootTaoDid,
+            _domain
         );
 
         emit ITrustedIssuersRegistry.AddAttributeRevision(
@@ -429,8 +447,13 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
 
     /**
      * @notice Gets attribute details by revision
+     * @dev Returns an empty struct when the DID, the attribute or the revision does not
+     *      exist, or when the revision belongs to another attribute of the DID
+     *      (ISBECORE-595). The attribute can be identified by any of its revisions, as in
+     *      _getLatestRevisionAttributeId. The result carries the identifier of the attribute
+     *      (its first revision) and the one of the revision returned (ISBECORE-601).
      * @param _did Issuer DID
-     * @param _attributeId Attribute identifier
+     * @param _attributeId Attribute identifier (or any of its revisions)
      * @param _revisionId Revision identifier
      * @return attribute_ Attribute details by revision
      */
@@ -441,25 +464,30 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
     ) internal view returns (Attribute memory attribute_) {
         Issuers storage $ = _issuerStorage();
         Entity storage entity = $.issuerStore[_did];
-        if (
-            entity.attributes.length == 0 ||
-            $.attributeMetadataStore[_attributeId].did != _did
-        ) return attribute_;
+        AttributeMetadata storage requestedMetadata = $.attributeMetadataStore[
+            _attributeId
+        ];
+        if (entity.attributes.length == 0 || requestedMetadata.did != _did)
+            return attribute_;
 
-        // retrieve first the did and attrId (firstHash of attribute)
         AttributeMetadata storage attributeMetadata = $.attributeMetadataStore[
             _revisionId
         ];
-        if (attributeMetadata.did != _did) return attribute_;
+        // The revision must exist for the DID and belong to the requested attribute
+        if (
+            attributeMetadata.did != _did ||
+            attributeMetadata.attributeId != requestedMetadata.attributeId
+        ) return attribute_;
 
-        // retrieve the issuer and the attribute detail
         attribute_ = _buildAttribute(
             attributeMetadata.did,
-            _revisionId,
+            attributeMetadata.attributeId,
             entity.revisions[_revisionId],
             attributeMetadata.taoDid,
             attributeMetadata.rootTaoDid,
-            attributeMetadata.issuerType
+            attributeMetadata.issuerType,
+            attributeMetadata.domain,
+            _revisionId
         );
     }
 
@@ -488,7 +516,7 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
      * @param _did Issuer DID being modified
      * @param _lastRevisionId Last revision ID of the attribute
      * @param _issuerType Type of issuer being created/updated
-     * @param _taoDid TAO DID that should authorize this operation
+     * @param _taoDid TAO DID presented by the sender to authorise this operation
      * @param _lastRevisionIdTao Last revision of TAO's attribute
      */
     function _checkEligibility(
@@ -515,11 +543,16 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
             _lastRevisionIdTao
         ];
 
-        // Validate sender is controller of TAO and TAO has proper type
+        // Sender must control the TAO DID it presents (ISBECORE-600, bug 3.2.8)
         require(
-            _isController(_taoDid, sender) &&
-                (taoMetadata.issuerType == IssuerType.ROOT_TAO ||
-                    taoMetadata.issuerType == IssuerType.TAO),
+            _isController(_taoDid, sender),
+            IDidController.ControllerNotAuthorized(_taoDid, sender)
+        );
+
+        // The presented accreditation must be a TAO or ROOT_TAO one
+        require(
+            taoMetadata.issuerType == IssuerType.ROOT_TAO ||
+                taoMetadata.issuerType == IssuerType.TAO,
             ITrustedIssuersRegistry.SenderIsNotTaoOrRootTao()
         );
 
@@ -531,9 +564,12 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
         // Validate trust chain for existing attributes
         if (attrMetadata.did == bytes32(0)) return; // New attributes automatically valid
 
-        // Existing attributes: TAO must be in trust chain
-        bool isInTrustChain = attrMetadata.taoDid == _taoDid ||
-            attrMetadata.rootTaoDid == _taoDid;
+        // Existing attributes: TAO must be in trust chain, and the presented
+        // accreditation must come from the attribute's own ROOT_TAO, so it cannot be
+        // moved to another chain (ISBECORE-596, bug 3.2.4)
+        bool isInTrustChain = (attrMetadata.taoDid == _taoDid ||
+            attrMetadata.rootTaoDid == _taoDid) &&
+            taoMetadata.rootTaoDid == attrMetadata.rootTaoDid;
 
         require(
             isInTrustChain,
@@ -587,41 +623,111 @@ abstract contract TrustedIssuersRegistryInternal is DidControllerInternal {
     }
 
     /**
-     * @notice Resolves TAO hierarchy for attribute validation
-     * @dev Determines TAO and root TAO based on issuer type
+     * @notice Resolves the TAO accreditation presented and the trust chain to store
+     * @dev Determines TAO and root TAO based on issuer type. A new attribute takes the
+     *      chain of the presented TAO accreditation. An existing one keeps the TAO and
+     *      ROOT_TAO that issued it, also when its ROOT_TAO updates it or changes its type
+     *      (ISBECORE-598, bug 3.2.6); only the admin can move it to another chain.
+     *      The permissions are checked against what is presented, not against this
+     *      chain (see _checkEligibility).
      * @param $ Storage reference to issuer registry
      * @param _issuerType Type of issuer being created/updated
      * @param _did Issuer DID
      * @param _taoDid Provided TAO DID (ignored for ROOT_TAO)
      * @param _attributeIdTao Attribute ID for TAO validation
-     * @return taoInfo Resolved TAO hierarchy information
+     * @param _domain Domain given in the call
+     * @param _lastRevisionId Last revision of the attribute (zero for a new one)
+     * @return taoInfo lastRevisionIdTao is the presented TAO accreditation; taoDid and
+     *         rootTaoDid are the chain to store. Its domain is the one the attribute must
+     *         have: the given one for a ROOT_TAO or when there is no TAO accreditation
+     *         (which only the admin gets past _checkEligibility with), and the TAO
+     *         accreditation's otherwise (zero if it was written before the domain was
+     *         stored).
      */
     function _resolveTaoHierarchy(
         Issuers storage $,
         IssuerType _issuerType,
         bytes32 _did,
         bytes32 _taoDid,
-        bytes32 _attributeIdTao
+        bytes32 _attributeIdTao,
+        bytes32 _domain,
+        bytes32 _lastRevisionId
     ) private view returns (TaoHierarchy memory taoInfo) {
         if (_issuerType == IssuerType.ROOT_TAO) {
-            // ROOT_TAO is self-referential (top of hierarchy)
+            // ROOT_TAO is self-referential (top of hierarchy) and sets the domain
             return
                 TaoHierarchy({
                     taoDid: _did,
                     rootTaoDid: _did,
-                    lastRevisionIdTao: bytes32(0)
+                    lastRevisionIdTao: bytes32(0),
+                    domain: _domain
                 });
         }
 
-        // For TAO/TI, resolve parent TAO
-        taoInfo.taoDid = _taoDid;
+        // For TAO/TI, resolve the presented TAO accreditation
         taoInfo.lastRevisionIdTao = _getLatestRevisionAttributeId(
             _taoDid,
             _attributeIdTao
         );
-        taoInfo.rootTaoDid = $
-            .attributeMetadataStore[taoInfo.lastRevisionIdTao]
-            .rootTaoDid;
+        AttributeMetadata storage taoMetadata = $.attributeMetadataStore[
+            taoInfo.lastRevisionIdTao
+        ];
+        // Without a TAO accreditation there is no parent domain to inherit
+        taoInfo.domain = taoInfo.lastRevisionIdTao == bytes32(0)
+            ? _domain
+            : taoMetadata.domain;
+
+        // Chain to store: the existing one, unless the admin moves the attribute
+        AttributeMetadata storage current = $.attributeMetadataStore[
+            _lastRevisionId
+        ];
+        if (
+            current.did != bytes32(0) &&
+            !_hasRole(_TRUSTED_ISSUERS_REGISTRY_ROLE, _msgSender())
+        ) {
+            taoInfo.taoDid = current.taoDid;
+            taoInfo.rootTaoDid = current.rootTaoDid;
+        } else {
+            taoInfo.taoDid = _taoDid;
+            taoInfo.rootTaoDid = taoMetadata.rootTaoDid;
+        }
+    }
+
+    /**
+     * @notice Checks the domain of a setAttributeMetadata call and returns the domain to
+     *         store (ISBECORE-594, bug 3.2.7)
+     * @dev One rule for everyone, the admin included: the attribute has the domain of the
+     *      accreditation that authorises it (the given one for a ROOT_TAO, the parent TAO
+     *      accreditation's otherwise), so an accreditation of one domain cannot be used to
+     *      write in another. A parent without a domain (written before the domain was
+     *      stored) cannot authorise anything until its own chain gets a domain, from the
+     *      ROOT_TAO down. An existing attribute cannot change domain; one written before
+     *      the domain was stored (zero) takes the domain of its first new revision.
+     * @param $ Storage reference to issuer registry
+     * @param _domain Domain given in the call
+     * @param _authorisedDomain Domain the attribute must have (see _resolveTaoHierarchy)
+     * @param _lastRevisionId Last revision of the attribute (itself when it is new)
+     * @return domain_ Domain to store in the new revision
+     */
+    function _checkDomain(
+        Issuers storage $,
+        bytes32 _domain,
+        bytes32 _authorisedDomain,
+        bytes32 _lastRevisionId
+    ) private view returns (bytes32 domain_) {
+        require(_domain != bytes32(0), ITrustedIssuersRegistry.InvalidDomain());
+        require(
+            _domain == _authorisedDomain,
+            ITrustedIssuersRegistry.DomainMismatch(_domain, _authorisedDomain)
+        );
+        bytes32 currentDomain = $
+            .attributeMetadataStore[_lastRevisionId]
+            .domain;
+        require(
+            currentDomain == bytes32(0) || currentDomain == _domain,
+            ITrustedIssuersRegistry.DomainMismatch(_domain, currentDomain)
+        );
+        return _domain;
     }
 
     /**
