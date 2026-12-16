@@ -66,6 +66,7 @@ interface IDomainsRegistry {
     ) external view returns (string[] memory);
 
     /// @notice List DIDs active at the timestamp in first-association order.
+    /// @dev DO NOT USE THIS FUNCTION INSIDE A TRANSACTION.
     /// @dev Searches the history of every DID ever associated with this domain.
     /// @param domainId Case-sensitive domain identifier.
     /// @param timestamp Unix timestamp at or before the current block time.
@@ -85,6 +86,7 @@ interface IDomainsRegistry {
     ) external view returns (bool);
 
     /// @notice Check membership after all changes at the timestamp using inclusive starts and exclusive ends.
+    /// @dev DO NOT USE THIS FUNCTION INSIDE A TRANSACTION.
     /// @param domainId Case-sensitive domain identifier.
     /// @param did Case-sensitive controller DID.
     /// @param timestamp Unix timestamp at or before the current block time.
