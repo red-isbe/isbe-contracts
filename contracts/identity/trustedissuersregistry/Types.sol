@@ -44,6 +44,10 @@ enum IssuerType {
  * @param issuerType Issuer type of owner
  * @param taoDid Validating TAO's decentralised identifier
  * @param rootTaoDid Root TAO reference
+ * @param domain Domain of the accreditation (keccak256 of its name). Set by the admin on the
+ *        ROOT_TAO and inherited by every TAO and TI under it. Zero only in entries written
+ *        before the domain was stored. Kept as the last member so existing entries keep their
+ *        storage layout.
  */
 struct AttributeMetadata {
     bytes32 did;
@@ -51,16 +55,20 @@ struct AttributeMetadata {
     IssuerType issuerType;
     bytes32 taoDid;
     bytes32 rootTaoDid;
+    bytes32 domain;
 }
 
 /**
  * @notice Structure representing issuer attribute data
  * @param did Issuer's decentralised identifier
- * @param attributeId Unique attribute identifier
+ * @param attributeId Identifier of the attribute (its first revision), whatever revision is
+ *        returned
  * @param attribData Attribute value data
  * @param tao Validating TAO DID
  * @param rootTao Root TAO reference
  * @param issuerType Type of issuer entity
+ * @param domain Domain of the accreditation (zero in entries written before it was stored)
+ * @param revisionId Identifier of the revision returned (ISBECORE-601)
  */
 struct Attribute {
     bytes32 did;
@@ -69,6 +77,8 @@ struct Attribute {
     bytes32 tao;
     bytes32 rootTao;
     IssuerType issuerType;
+    bytes32 domain;
+    bytes32 revisionId;
 }
 
 /**
@@ -90,11 +100,14 @@ struct Entity {
  * @param taoDid The TAO DID that validates this attribute
  * @param rootTaoDid The root TAO in the trust chain
  * @param lastRevisionIdTao Latest revision of TAO's attribute
+ * @param domain Domain of the authorising accreditation (the given one for a ROOT_TAO, the
+ *        TAO's otherwise; zero if it has none) and, after _checkDomain, the one to store
  */
 struct TaoHierarchy {
     bytes32 taoDid;
     bytes32 rootTaoDid;
     bytes32 lastRevisionIdTao;
+    bytes32 domain;
 }
 
 function _buildAttribute(
@@ -103,7 +116,9 @@ function _buildAttribute(
     bytes memory _attribData,
     bytes32 _tao,
     bytes32 _rootTao,
-    IssuerType _issuerType
+    IssuerType _issuerType,
+    bytes32 _domain,
+    bytes32 _revisionId
 ) pure returns (Attribute memory attribute_) {
     attribute_ = Attribute({
         did: _did,
@@ -111,7 +126,9 @@ function _buildAttribute(
         attribData: _attribData,
         tao: _tao,
         rootTao: _rootTao,
-        issuerType: _issuerType
+        issuerType: _issuerType,
+        domain: _domain,
+        revisionId: _revisionId
     });
 }
 
@@ -120,13 +137,15 @@ function _buildAttributeMetadata(
     bytes32 _attributeId,
     IssuerType _issuerType,
     bytes32 _taoDid,
-    bytes32 _rootTaoDid
+    bytes32 _rootTaoDid,
+    bytes32 _domain
 ) pure returns (AttributeMetadata memory attributeMetadata_) {
     attributeMetadata_ = AttributeMetadata({
         did: _did,
         attributeId: _attributeId,
         issuerType: _issuerType,
         taoDid: _taoDid,
-        rootTaoDid: _rootTaoDid
+        rootTaoDid: _rootTaoDid,
+        domain: _domain
     });
 }

@@ -28,10 +28,15 @@ interface ITrustedIssuersRegistry {
      * @param did Issuer's decentralised identifier
      * @param issuerType Type of issuer entity
      * @param revisionId Revision identifier
-     * @param attributeIdTao Attribute validating TAO DID
+     * @param attributeIdTao Accreditation presented to authorise the operation. It belongs
+     *        to the TAO or ROOT_TAO that performs it, which is not taoDid when a ROOT_TAO
+     *        updates an attribute issued by one of its TAOs (ISBECORE-598)
      * @param attributeId Unique attribute identifier
      * @param newRevisionId New revision identifier for the attribute
-     * @param taoDid DID of the entity registering the attribute
+     * @param taoDid TAO that issued the attribute. An existing attribute keeps it when it
+     *        is updated (ISBECORE-598); only the admin can change it
+     * @param rootTaoDid Root TAO of the attribute's trust chain
+     * @param domain Domain of the attribute
      */
     event AttributeMetadataSet(
         bytes32 indexed did,
@@ -41,7 +46,8 @@ interface ITrustedIssuersRegistry {
         bytes32 indexed attributeIdTao,
         bytes32 attributeId,
         bytes32 newRevisionId,
-        bytes32 rootTaoDid
+        bytes32 rootTaoDid,
+        bytes32 domain
     );
 
     /**
@@ -146,6 +152,23 @@ interface ITrustedIssuersRegistry {
     error RevisionHasNotBeenFound();
 
     /**
+     * @notice Thrown when setAttributeMetadata is called with a zero domain
+     */
+    error InvalidDomain();
+
+    /**
+     * @notice Thrown when the domain given does not match the domain of the accreditation
+     *         used to authorise the operation, or the domain the attribute already has
+     * @dev A ROOT_TAO sets the domain of its trust chain; every TAO and TI under it must use
+     *      it, and an attribute never changes domain (ISBECORE-594, bug 3.2.7)
+     * @param domain Domain given in the call
+     * @param expected Domain of the parent accreditation or of the existing attribute.
+     *        Zero when the parent accreditation has no domain (written before the domain
+     *        was stored): it cannot authorise anything until its chain gets one
+     */
+    error DomainMismatch(bytes32 domain, bytes32 expected);
+
+    /**
      * @notice Sets metadata for an issuer's attribute
      * @dev Access controlled by issuer type hierarchy (ISBE → RTAO → TAO → TI)
      * @param did Issuer's decentralised identifier
@@ -153,13 +176,18 @@ interface ITrustedIssuersRegistry {
      * @param revisionId Attribute revision identifier
      * @param taoDid DID of the entity registering the attribute
      * @param attributeIdTao Attribute validating TAO DID
+     * @param domain Domain of the attribute (keccak256 of its name), never zero. For a
+     *        ROOT_TAO it sets the domain of the trust chain; for any other type it must be the
+     *        domain of the TAO accreditation given in taoDid and attributeIdTao. An existing
+     *        attribute keeps its domain.
      */
     function setAttributeMetadata(
         bytes32 did,
         IssuerType issuerType,
         bytes32 revisionId,
         bytes32 taoDid,
-        bytes32 attributeIdTao
+        bytes32 attributeIdTao,
+        bytes32 domain
     ) external;
 
     /**

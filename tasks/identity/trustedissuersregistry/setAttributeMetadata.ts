@@ -20,6 +20,7 @@ import { setAttributeMetadata } from '../../../scripts/identity/trustedissuersre
  *  --issuer-type 1 \
  *  --revision-id "0x8c911f4537972e7549dbbd37a96b929a4b480f4fb156fc6344524bdf2ca50aa1" \
  *  --tao-did "0x8c911f4537972e7549dbbd37a96b929a4b480f4fb156fc6344524bdf2ca50aa1" \
+ *  --domain ISBE-PRE \
  *  --diamond "0x00000000000000000000000000000000000015BE"
  */
 task('setAttributeMetadata', 'Sets attribute metadata for a DID')
@@ -28,10 +29,17 @@ task('setAttributeMetadata', 'Sets attribute metadata for a DID')
     .addParam('revisionId', 'The revision ID (bytes32)')
     .addParam('taoDid', 'The TAO DID (bytes32)')
     .addParam('attributeIdTao', 'The attribute ID for TAO (bytes32)')
+    .addParam(
+        'domain',
+        'Domain of the accreditation: its name (hashed with keccak256) or the bytes32 hash'
+    )
     .addParam('diamond', 'The address of the contract')
     .setAction(async (taskArgs, hre) => {
         const { did, issuerType, revisionId, taoDid, attributeIdTao, diamond } =
             taskArgs
+        const domain = /^0x[0-9a-fA-F]{64}$/.test(taskArgs.domain)
+            ? taskArgs.domain
+            : hre.ethers.id(taskArgs.domain)
 
         // Validate issuerType against allowed enum values
         const validIssuerTypes = [0, 1, 2, 3, 4] // NONE, ROOT_TAO, TAO, TI, REVOKED
@@ -50,6 +58,7 @@ task('setAttributeMetadata', 'Sets attribute metadata for a DID')
         console.log(`   Revision ID: ${revisionId}`)
         console.log(`   TAO DID: ${taoDid}`)
         console.log(`   Attribute ID TAO: ${attributeIdTao}`)
+        console.log(`   Domain: ${taskArgs.domain} (${domain})`)
         console.log(`   Proxy address: ${diamond}`)
         console.log(`   Network: ${hre.network.name}`)
         console.log(`   Curve: ${signatureProvider.getCurveType()}`)
@@ -60,6 +69,7 @@ task('setAttributeMetadata', 'Sets attribute metadata for a DID')
             revisionId,
             taoDid,
             attributeIdTao,
+            domain,
             diamond,
             signatureProvider
         )
@@ -72,4 +82,5 @@ task('setAttributeMetadata', 'Sets attribute metadata for a DID')
         console.log(`   Attribute ID TAO: ${result.attributeIdTao}`)
         console.log(`   New revision ID: ${result.revisionId}`)
         console.log(`   Root TAO did: ${result.rootTaoDid}`)
+        console.log(`   Domain: ${result.domain}`)
     })
