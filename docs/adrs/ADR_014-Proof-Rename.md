@@ -29,13 +29,13 @@ renamed from HashTimestampV2 to EvidenceRegistry in `091e462`. That rename was b
 purpose: it introduced a new business id, configuration id and storage slot, because nothing
 depended on the old ones yet.
 
-That is no longer true. EvidenceRegistry is deployed on DEV, PRE and PRO, and two products read
+That is no longer true. EvidenceRegistry is deployed on the ISBE networks, and two products read
 and write it through fixed proxy addresses:
 
 - [`red-isbe/isbe-proof`](https://github.com/red-isbe/isbe-proof) (formerly isbe-stamp), which
   registers evidence and probes the contract in its setup wizard.
-- [`red-isbe/isbe-evidence-verifier`](https://github.com/red-isbe/isbe-evidence-verifier),
-  which reads records and filters `EvidenceRegistered` logs to verify evidence.
+- An evidence verifier, which reads records and filters `EvidenceRegistered` logs to verify
+  evidence.
 
 Both embed a human-readable ABI and `HASH_TIMESTAMP_ROLE`; neither depends on the
 `@red-isbe/isbe-contracts` package. The product is now called **ISBE Proof**, and this
@@ -126,8 +126,10 @@ decision for the consumers:
 
 - Existing proxies upgrade in place: same address, records, roles, events and ABI. The
   consumers need no change to keep working.
-- Rollback is switching the proxy back to the previous configuration version, which is
-  immutable and still registered: no redeploy.
+- Rollback of a pinned proxy is switching it back to the previous configuration version,
+  which is immutable and still registered: no redeploy. Proxies on configuration version 0 are
+  the exception: they have to be pinned back, or the original code deployed again as a newer
+  business version (upgrade procedure, 7.2).
 
 **Negative**
 
@@ -139,19 +141,15 @@ decision for the consumers:
 - Deploying `ProofFacet` creates a new business logic version that is functionally identical
   to the previous one. It exists so that the deployed facet carries the new name and metadata.
 
-**Found while doing this** (detailed in the upgrade procedure, not changed here)
+**Constraints of the governance contracts that shape the upgrade** (not changed here)
 
-- The `ProxyFactory` index (`getConfigurationByProxy`, `getDeployedProxiesByConfiguration`) is
-  written once, at deployment, and does not follow `setIsbeProxyConfiguration`.
-- Proxies deployed on configuration version 0 follow every new configuration version at once.
-- A business version 0 in a configuration resolves to the latest version when the
-  configuration is registered, but `getConfiguration` keeps reporting 0.
-- `setConfiguration` adds the built-in proxy facets (pause, access control, access control
-  DID, cut, loupe) at their latest versions. A new configuration version made for `ProofFacet`
-  also upgrades any built-in facet that has a newer version; the procedure checks for it.
-- `CONFIGURATION_MANAGER_ROLE` on a proxy is held only by the factory, and the governance
-  diamond has no function that forwards `setIsbeProxyConfiguration`: a proxy admin has to
-  grant the role to the operator for the switch.
+- `setConfiguration` routes every business id, and every built-in proxy facet, to its latest
+  business logic at registration, whatever version is passed; `getConfiguration` reports the
+  version passed. The procedure checks the routing, not the reported versions.
+- Proxies deployed on configuration version 0 follow every new configuration version at once,
+  and a configuration naming an older business version cannot roll them back.
+- Only the governance diamond holds `CONFIGURATION_MANAGER_ROLE` on a proxy, and it cannot
+  forward `setIsbeProxyConfiguration`: a proxy admin lends the role for the switch.
 
 ---
 

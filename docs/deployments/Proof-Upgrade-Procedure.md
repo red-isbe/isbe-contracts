@@ -1,12 +1,10 @@
 # Proof upgrade procedure (EvidenceRegistryFacet → ProofFacet)
 
 Upgrades a deployed evidence registry proxy to `ProofFacet` **in place**: the proxy keeps its
-address, records, roles and event history; no use case proxy is redeployed and the governance
+address, records, roles and event history. No use case proxy is redeployed and the governance
 diamond's own facets are not cut. Why the identifiers stay the same is explained in
-[ADR_014](../adrs/ADR_014-Proof-Rename.md).
-
-> Status: prepared in ISBEMAIN-282 and rehearsed on the Hardhat network only
-> (`test/ProofUpgrade.spec.ts`). It has **not** been run on DEV, PRE or PRO.
+[ADR_014](../adrs/ADR_014-Proof-Rename.md). The procedure is rehearsed on the Hardhat network in
+`test/ProofUpgrade.spec.ts`.
 
 ## Contents
 
@@ -14,335 +12,267 @@ diamond's own facets are not cut. Why the identifiers stay the same is explained
 2. [Prerequisites](#2-prerequisites)
 3. [Pre-flight (read only)](#3-pre-flight-read-only)
 4. [Procedure](#4-procedure)
-5. [Verification](#5-verification)
-6. [Rollback](#6-rollback)
-7. [Known inconsistencies](#7-known-inconsistencies)
-8. [Consumer compatibility](#8-consumer-compatibility)
+5. [Temporary CONFIGURATION_MANAGER_ROLE](#5-temporary-configuration_manager_role)
+6. [Verification](#6-verification)
+7. [Rollback](#7-rollback)
+8. [Blockscout verification](#8-blockscout-verification)
 
 ---
 
 ## 1. How the upgrade works
 
-A use case proxy stores a configuration id and a configuration version. On every call it asks
-the governance diamond (`0x…15BE`) which facet serves the selector in that configuration
-version. A configuration version is immutable and lists (business id, business logic version)
-pairs.
+A use case proxy stores a configuration management address, a configuration id and a
+configuration version, and asks the governance diamond (`0x…15BE`) which facet serves each
+selector in that configuration version. The upgrade:
 
-The upgrade therefore has three parts:
+1. deploys `ProofFacet` as a **new version of the existing business logic** (same business id);
+2. registers a **new version of the existing configuration**;
+3. switches each proxy to it with `IsbeCutFacet.setIsbeProxyConfiguration`.
 
-1. Deploy `ProofFacet` as a **new version of the existing business logic** (same business id).
-2. Register a **new version of the existing configuration** that points to it.
-3. Switch each proxy to that configuration version with
-   `IsbeCutFacet.setIsbeProxyConfiguration`.
+Steps 1 and 2 touch only the governance registries; step 3 writes the proxy's own
+configuration slots. Records stay at the storage position kept by ADR_014.
 
-Steps 1 and 2 touch only the governance registries (`BusinessLogicFactory`,
-`ConfigurationManagement`), not the diamond's facets. Step 3 writes two slots in the proxy's own
-storage. Records stay where they are, at the storage position kept by ADR_014.
+**A configuration routes the latest business logic.** `setConfiguration` stores the business
+versions it is given, but snapshots the facets of the **latest** business logic of each id at
+registration (`_addGovernanceFacetsAndBuildAddressList`), and adds the built-in facets (pause,
+access control, access control DID, cut, loupe) at their latest versions too. So
+`getConfiguration` says which version was asked for, while `facets` / `facetAddress` say what
+is routed. Every check below compares what is routed. Consequences:
+
+- Nothing may deploy another version of the Proof business id or of a built-in facet between
+  steps 1 and 2. `setIsbeProxyConfiguration --expected-facet` refuses the switch if it happened.
+- Proxies deployed on configuration version 0 follow the latest configuration version and move
+  to `ProofFacet` as soon as step 2 is mined; their rollback is described in
+  [7.2](#72-proxies-on-configuration-version-0).
 
 ---
 
 ## 2. Prerequisites
 
-| Who                         | Needs                                                                                                                     | Where              |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| Deployer (steps 1–2)        | `BUSINESS_LOGIC_DEPLOYER_ROLE` (`0xdc99c621…1418069`) and `GOVERNANCE_CONFIGURATION_MANAGER_ROLE` (`0xc4fca0e2…99e5e7fb`) | Governance diamond |
-| Proxy admin (steps 3 and 5) | `DEFAULT_ADMIN_ROLE` (`0x00…00`) — the account that deployed the proxy, unless it was changed                             | Each proxy         |
-| Operator (step 4)           | `CONFIGURATION_MANAGER_ROLE` (`0xdc4b85a1…2cf26b1e0b`), lent by the proxy admin for the switch                            | Each proxy         |
+| Who                   | Needs                                                                            | Where              |
+| --------------------- | -------------------------------------------------------------------------------- | ------------------ |
+| Deployer (steps 1, 3) | `BUSINESS_LOGIC_DEPLOYER_ROLE` and `GOVERNANCE_CONFIGURATION_MANAGER_ROLE`       | Governance diamond |
+| Proxy admin           | `DEFAULT_ADMIN_ROLE` on the proxy (the account that deployed it, unless changed) | Each proxy         |
+| Operator (step 4)     | `CONFIGURATION_MANAGER_ROLE`, lent by the proxy admin for one switch (section 5) | Each proxy         |
 
-- Build from the commit that is released: `npx hardhat compile`. The artifact used is
-  `artifacts/contracts/proof/ProofFacet.sol/ProofFacet.json`.
-- The proxy must not be paused (locally or by `pauseIsbe`): while paused, `grantRole`,
-  `revokeRole` and `setIsbeProxyConfiguration` all revert with `IsPaused`.
-- Order: DEV, then PRE, then PRO, with the consumer checks of section 5 between environments.
-
-Shell variables used below (`NET` is the Hardhat network whose RPC points to the target
-environment):
+Use the proxy admin as the operator whenever possible. The proxy must not be paused: while
+paused, `grantRole`, `revokeRole`, `renounceRole` and `setIsbeProxyConfiguration` revert.
 
 ```bash
-export NET=<network>
+export NET=<hardhat network of the environment>
+export CHAIN_ID=<chain id>
+export GENESIS=<hash of block 0>     # several networks can share a chain id
 export GOV=0x00000000000000000000000000000000000015BE
 export PROXY=<proof proxy address>
 export BUSINESS_ID=0xb84a16ff9aa61d5a1a2bad20063e6d47a6aee28c520725df3ab67aeae341896e
 export CONFIG_ID=0xcee7d53a561de6a5a6ff563b9b446fbd1d645a36626446642f77ce9c754656d4
 export CM_ROLE=0xdc4b85a1ab8a3dbc4b47e1626cb620f2a5a5e4753d049a2d71f76e2cf26b1e0b
-export ADMIN_ROLE=0x0000000000000000000000000000000000000000000000000000000000000000
 export HASH_TIMESTAMP_ROLE=0x3bb8341caefb6dc4800c130d6d6d2789f8c4e534bc168ff9a7eda2e2831a721f
-export OPERATOR=<account that runs step 4>
+export OPERATOR=<account that runs the switch>
+
+# setIsbeProxyConfiguration with the arguments every switch shares (bash and zsh)
+switch() {
+  npx hardhat setIsbeProxyConfiguration --network $NET --factory $GOV --config-id $CONFIG_ID \
+    --expected-chain-id $CHAIN_ID --expected-genesis-hash $GENESIS \
+    --allowed-business-ids "[\"$BUSINESS_ID\"]" --watch-roles "[\"$HASH_TIMESTAMP_ROLE\"]" "$@"
+}
 ```
 
-The proxies the consumers use today, as hardcoded in `isbe-proof` (confirm them in the
-pre-flight):
-
-| Environment | Proxy                                        |
-| ----------- | -------------------------------------------- |
-| DEV         | to be confirmed                              |
-| PRE         | `0xD44c2BcE325c2165b675E2969c8a1046444b63E4` |
-| PRO         | `0xCf6eb311780F49BcD8A49c9d9AF17A1f79d9842B` |
+`setIsbeProxyConfiguration` never grants or revokes roles. Before sending, it checks the
+network (chain id and genesis hash), the proxy's current configuration management address,
+configuration id and version, that the target version is registered, the pause state, who
+holds `CONFIGURATION_MANAGER_ROLE`, and the full selector-to-facet and ERC-165 difference
+between what the proxy runs and the target; it then simulates the call. After sending, it
+checks the event, the proxy's storage, the facet of every selector, every interface and the
+watched role members. `--dry-run` runs every check and the simulation without sending.
 
 ---
 
 ## 3. Pre-flight (read only)
 
-Record every answer: it is the baseline for section 5 and for rollback.
+Nothing here sends a transaction. Stop at the first unexpected answer.
 
-1. **What the proxy runs on.** The proxy's own storage is the source of truth; the
-   `ProxyFactory` index is only written at deployment.
-
-    ```bash
-    npx hardhat getIsbeProxyConfiguration --network $NET --proxy $PROXY
-    ```
-
-    Expect `$CONFIG_ID`, configuration management `$GOV` and a **pinned** version, usually 1:
-    `export PREV=<version>`. If the version is 0, see [7.2](#72-proxies-on-version-0-follow-every-new-version).
-
-2. **What that configuration contains.**
-
-    ```bash
-    npx hardhat getConfig --network $NET --factory $GOV --config-id $CONFIG_ID --config-version $PREV
-    npx hardhat getBusinessLogicVersions --network $NET --factory $GOV --business-id $BUSINESS_ID
-    ```
-
-    Expect `$BUSINESS_ID` plus the five built-in proxy facets that `setConfiguration` adds by
-    itself (pause, access control, access control DID, cut, loupe). If the Proof version is 0,
-    see [7.3](#73-business-version-0-is-resolved-at-registration). Note the number of business
-    logic versions (`N`): `ProofFacet` will be `N+1`.
-
-3. **Whether the built-in facets have moved on.** Step 2 registers them at their **latest**
-   business versions, so if any of them has a newer version than the one in `PREV`, the switch
-   upgrades it as well (see [7.4](#74-setconfiguration-adds-the-built-in-facets-at-their-latest-version)).
-   Compare the addresses in `PREV` with the latest of each:
-
-    ```bash
-    npx hardhat facetAddresses --network $NET --factory $GOV --config-id $CONFIG_ID --config-version $PREV
-    npx hardhat getBusinessLogicVersions --network $NET --factory $GOV --business-id <built-in business id>
-    ```
-
-    The built-in business ids are in `BASE_RESOLVER_KEYS` (`tasks/deployment/constants/resolverKeys.ts`).
-    If one differs, stop: upgrading it is a separate decision from this rename.
-
-4. **The latest configuration version** (`LATEST`). There is no getter: the highest version for
-   which this succeeds.
-
-    ```bash
-    npx hardhat checkConfiguration --network $NET --diamond $GOV --config-id $CONFIG_ID --config-version <n>
-    ```
-
-5. **Every proxy on this configuration**, for each version from 0 to `LATEST`. Each one is
-   upgraded separately; those on version 0 switch at step 2.
-
-    ```bash
-    npx hardhat getDeployedProxiesByConfiguration --network $NET --diamond $GOV --config-id $CONFIG_ID --config-version <n>
-    ```
-
-6. **Facets, roles and pause state of each proxy.**
-
-    ```bash
-    npx hardhat getFacetAddresses --network $NET --diamond $PROXY
-    npx hardhat getRoleMembers --network $NET --diamond $PROXY --role $ADMIN_ROLE
-    npx hardhat getRoleMembers --network $NET --diamond $PROXY --role $CM_ROLE
-    npx hardhat getRoleMembers --network $NET --diamond $PROXY --role $HASH_TIMESTAMP_ROLE
-    npx hardhat isPaused --network $NET --diamond $PROXY
-    ```
-
-    The proxy admin must be in `DEFAULT_ADMIN_ROLE`; `CONFIGURATION_MANAGER_ROLE` should hold
-    only `$GOV`; `isPaused` must be false.
-
-7. **A sample of records to compare afterwards**: a few known hashes with
-   `getEvidenceRecord(hash, did)` / `getEvidenceRecordByAccount(hash, account)`, and
-   `getEvidenceRecordsCount(hash)` / `getAccountEvidenceRecordsCount(hash)` (through
-   `npx hardhat console --network $NET`, or from the verifier).
-
-Stop if anything differs from what is expected above.
+1. **Current configuration** of the proxy, from its own storage:
+   `npx hardhat getIsbeProxyConfiguration --network $NET --proxy $PROXY`. It must use `$GOV`
+   and `$CONFIG_ID` on an explicit version: `export PREV=<version>`. Version 0 means the proxy
+   follows the latest configuration: see 7.2 before going on.
+2. **Facets** of `PREV`: `npx hardhat facets --network $NET --factory $GOV --config-id $CONFIG_ID --config-version $PREV`.
+   Note the Proof facet: `export ORIGINAL_FACET=<address>`. Each built-in facet must be the
+   latest version of its business id (`getBusinessLogicVersions`), otherwise step 3 would
+   upgrade it too and the switch is refused.
+3. **Roles and pause**: `getRoleMembers --role $CM_ROLE --diamond $PROXY` must list `$GOV` only;
+   note the members of `DEFAULT_ADMIN_ROLE` and `HASH_TIMESTAMP_ROLE`; `isPaused` is false.
+4. **Proxies on version 0**: `getDeployedProxiesByConfiguration --config-id $CONFIG_ID --config-version 0`,
+   each confirmed with `getIsbeProxyConfiguration` (the index is written at deployment only).
+   Pin each one to `PREV` in step 2, or accept that its rollback is 7.2(b).
+5. **Dry run**: `switch --dry-run --simulate-from $GOV --proxy $PROXY --config-version $((PREV + 1)) --expected-current-version $PREV`
+   must fail only with `… v<PREV+1> is not registered`.
+6. **A sample of records** (`getEvidenceRecord`, `getEvidenceRecordByAccount`, and the counts)
+   to compare after the switch.
 
 ---
 
 ## 4. Procedure
 
+### Step 0 — Freeze the artifact
+
+Compile the released commit once and keep `ProofFacet.json`, `ProofFacet.dbg.json` and its
+build-info (`artifacts/build-info/<id>.json`) outside the working tree, with their SHA-256.
+Every environment is deployed and verified from these files, never from a new compilation:
+
+```bash
+export ARTIFACT=<frozen ProofFacet.json>
+export BUILD_INFO=<frozen build-info json>
+```
+
 ### Step 1 — Deploy `ProofFacet` as business logic version N+1
 
 ```bash
 npx hardhat deployBusinessLogic --network $NET --factory $GOV --business-id $BUSINESS_ID \
-  --bytecode-path ./artifacts/contracts/proof/ProofFacet.sol/ProofFacet.json
+  --bytecode-path $ARTIFACT
 ```
 
-`BusinessLogicFactory` rejects the bytecode if its `businessIdIntrospection()` is not
-`$BUSINESS_ID`. Take the version and address from the `Deployed` event:
-`export PROOF_VERSION=<N+1>` and note the address (`PROOF_FACET`).
-No proxy changes.
+From the `Deployed` event: `export PROOF_FACET=<address>`; its version must be `N+1`. Compare
+the runtime code at `$PROOF_FACET` with the artifact's `deployedBytecode`. The facet is created
+with `CREATE2` from `$GOV` (salt from business id and version), so the same bytecode at the same
+version gets the same address on every network.
 
-### Step 2 — Register configuration version `NEXT`
+### Step 2 — Pin proxies on version 0 (only if pre-flight step 4 decided so)
 
-Pass the Proof entry with version `N+1`; `setConfiguration` adds the built-in facets itself.
-If configuration `PREV` had other use-case entries (it has none today), repeat them with their
-versions.
+Section 5 for each such proxy with
+`TARGET=(--proxy <proxy> --config-version $PREV --expected-current-version 0)`. The dry run
+must report that no selector changes facet.
+
+### Step 3 — Register configuration version `NEXT`
 
 ```bash
 npx hardhat setConfig --network $NET --factory $GOV --config-id $CONFIG_ID \
-  --business-ids "[\"$BUSINESS_ID\"]" --versions "[$PROOF_VERSION]"
+  --business-ids "[\"$BUSINESS_ID\"]" --versions "[N+1]"
 ```
 
-- Use the **explicit** version `N+1`, never 0 (see [7.3](#73-business-version-0-is-resolved-at-registration)).
-- Take the new configuration version from the `ConfigurationSet` event: `export NEXT=<version>`.
-- Pinned proxies do not change. **Proxies on version 0 switch to `ProofFacet` now.**
-- Before switching any proxy, check that `NEXT` differs from `PREV` only in the Proof facet:
+Take `NEXT` from the `ConfigurationSet` event. Check what it routes, with no role lent yet:
+
+```bash
+switch --dry-run --simulate-from $GOV --proxy $PROXY --config-version $NEXT \
+  --expected-current-version $PREV --expected-facet $PROOF_FACET
+```
+
+It must show the Proof selectors moving from `$ORIGINAL_FACET` to `$PROOF_FACET` and nothing
+else.
+
+### Step 4 — Switch each pinned proxy
+
+Section 5 with
+`TARGET=(--proxy $PROXY --config-version $NEXT --expected-current-version $PREV --expected-facet $PROOF_FACET)`.
+
+---
+
+## 5. Temporary CONFIGURATION_MANAGER_ROLE
+
+Only the governance diamond holds `CONFIGURATION_MANAGER_ROLE` on a proxy and it cannot forward
+`setIsbeProxyConfiguration`, so a proxy admin lends the role to the operator for one switch and
+takes it back. The role lets its holder point the proxy at any configuration: lend it to one
+account, for one switch, and prove it was returned.
+
+| #   | Who         | Action                                                                                        | Expect                        |
+| --- | ----------- | --------------------------------------------------------------------------------------------- | ----------------------------- |
+| R1  | anyone      | `npx hardhat getRoleMembers --network $NET --diamond <proxy> --role $CM_ROLE`                 | `$GOV` only                   |
+| R2  | anyone      | `switch "${TARGET[@]}" --dry-run --simulate-from $GOV`                                        | the expected plan             |
+| R3  | proxy admin | `npx hardhat grantRole --network $NET --diamond <proxy> --role $CM_ROLE --account $OPERATOR`  | one transaction               |
+| R4  | operator    | `switch "${TARGET[@]}" --dry-run`                                                             | the same plan                 |
+| R5  | operator    | `switch "${TARGET[@]}"`                                                                       | `✅ … now runs … v<target>`   |
+| R6  | proxy admin | `npx hardhat revokeRole --network $NET --diamond <proxy> --role $CM_ROLE --account $OPERATOR` | one transaction               |
+| R7  | anyone      | as R1, plus `DEFAULT_ADMIN_ROLE` and `HASH_TIMESTAMP_ROLE`                                    | the same members as before R3 |
+
+R3 to R6 run in one sitting, with no pause planned in between. R6 and R7 are mandatory whatever
+happened at R4 or R5; the next proxy starts only after R7 has passed.
+
+**If something fails:**
+
+- R2, R4 or R5 refuses before sending, or R5 reverts on chain: the proxy is unchanged
+  (confirm with `getIsbeProxyConfiguration`). Run R6 and R7, then investigate.
+- R5 is pending: do not send another switch; wait until it is mined or dropped.
+- R5 is mined but its post-checks fail (`⛔ … Roll back now`): run the rollback command it
+  prints (7.1) **before** R6, while the operator still holds the role. Then R6 and R7.
+- R6 reverts with `IsPaused`: whoever paused the proxy unpauses it, R6 is repeated, and the
+  pause is restored if it was intended.
+- The proxy admin cannot send R6: the operator returns the role with `renounceRole`, or
+  another `DEFAULT_ADMIN_ROLE` member revokes it.
+- R7 shows other members than before R3: stop, and revoke only what this procedure granted.
+
+---
+
+## 6. Verification
+
+After R7 of every proxy:
+
+1. `getIsbeProxyConfiguration` reports `NEXT`. The `ProxyFactory` index still reports the
+   version the proxy was deployed with; it is not updated by `setIsbeProxyConfiguration`.
+2. Through the proxy, the Proof selectors resolve to `$PROOF_FACET`, the built-in facets are
+   unchanged and `supportsInterface(0xd46be940)` is true.
+3. The sampled records of pre-flight step 6 read exactly as before, and a new evidence registers.
+
+---
+
+## 7. Rollback
+
+Configuration and business logic versions are append-only: a rollback moves proxies and
+deletes nothing. Records written by `ProofFacet` stay readable by the original facet (same
+storage layout).
+
+### 7.1 Pinned proxies
+
+Section 5 with
+`TARGET=(--proxy <proxy> --config-version $PREV --expected-current-version $NEXT --expected-facet $ORIGINAL_FACET)`.
+`PREV` still routes the original facet, so nothing is redeployed.
+
+### 7.2 Proxies on configuration version 0
+
+Registering a configuration that names the original business version **does not** roll them
+back: it routes the latest business logic, `ProofFacet` (section 1). Instead:
+
+- **(a) Pin the proxy to `PREV`** (preferred; needs its admin): section 5 with
+  `TARGET=(--proxy <proxy> --config-version $PREV --expected-current-version 0 --expected-facet $ORIGINAL_FACET)`.
+- **(b) Without the proxy's admin**: deploy the original bytecode again
+  (`test/fixtures/legacy/EvidenceRegistryFacet.json`) as business version `N+2`, then register a
+  new configuration version with it. Every proxy on version 0 follows it; pinned proxies do not.
+  Check that its runtime code equals the original facet's and that its facets differ from
+  `PREV` only in the Proof facet's address.
+
+Both paths, and the one that does not work, are tested in `test/ProofUpgrade.spec.ts`.
+
+---
+
+## 8. Blockscout verification
+
+Verify `ProofFacet` **at `$PROOF_FACET`**, the facet address from step 1, not at the proxy:
+the proxy's code does not change. The facet is created internally by the governance diamond,
+without constructor arguments.
+
+1. Generate the Standard JSON Input from the frozen build-info (step 0):
 
     ```bash
-    npx hardhat facetAddresses --network $NET --factory $GOV --config-id $CONFIG_ID --config-version $NEXT
+    npx hardhat blockscout:generate --contract contracts/proof/ProofFacet.sol:ProofFacet \
+      --build-info $BUILD_INFO --output verify/ProofFacet.standard-input.json
     ```
 
-    Every address must match `PREV` except the old facet, replaced by `PROOF_FACET`.
+    It prints the compiler (`v0.8.28+commit.7893614a`), optimizer (`runs: 1000`) and EVM version
+    (`istanbul`). Use the same file, with the same SHA-256, on every network.
 
-### Step 3 — Lend `CONFIGURATION_MANAGER_ROLE` to the operator
+2. In Blockscout, open `$PROOF_FACET` → _Verify & Publish_ → **Solidity (Standard JSON input)**,
+   compiler `v0.8.28+commit.7893614a`, contract `contracts/proof/ProofFacet.sol:ProofFacet`,
+   upload the file.
 
-Run as the proxy admin:
+3. Check it through the API:
 
-```bash
-npx hardhat grantRole --network $NET --diamond $PROXY --role $CM_ROLE --account $OPERATOR
-```
+    ```bash
+    curl -s $BLOCKSCOUT/api/v2/smart-contracts/$PROOF_FACET \
+      | jq '{is_verified, is_fully_verified, name, compiler_version, optimization_runs, evm_version}'
+    ```
 
-### Step 4 — Switch the proxy
+    Expect `is_verified` and `is_fully_verified` true (a partial match means a different
+    build-info) and `name: "ProofFacet"`.
 
-Run as the operator:
-
-```bash
-npx hardhat setIsbeProxyConfiguration --network $NET --proxy $PROXY --factory $GOV \
-  --config-id $CONFIG_ID --config-version $NEXT
-```
-
-The task simulates the call first (missing role, pause or unknown configuration fail before
-sending), then checks the `IsbeProxyConfigurationSet` event and reads the proxy's storage back.
-It costs about 61k gas.
-
-### Step 5 — Take the role back
-
-Run as the proxy admin:
-
-```bash
-npx hardhat revokeRole --network $NET --diamond $PROXY --role $CM_ROLE --account $OPERATOR
-```
-
-Repeat steps 3–5 for every proxy found in step 3.5. Steps 1 and 2 run once per environment.
-
----
-
-## 5. Verification
-
-1. `getIsbeProxyConfiguration --proxy $PROXY` reports version `NEXT`. The `ProxyFactory index`
-   line still says `PREV` and is flagged as different: that is expected (see
-   [7.1](#71-the-proxyfactory-index-does-not-follow-setisbeproxyconfiguration)).
-2. `getFacetAddresses --diamond $PROXY` lists `PROOF_FACET` where the old facet was, and the
-   same built-in facets as before.
-3. `getRoleMembers` returns the same members as in the pre-flight for the three roles;
-   `CONFIGURATION_MANAGER_ROLE` holds only `$GOV` again.
-4. The sampled records read exactly as before, and `supportsInterface(0xd46be940)` is true.
-5. Consumers: `isbe-proof`'s setup wizard check passes against the proxy and a new evidence
-   registers; the verifier verifies one historical and one new evidence.
-6. `getFacetAddresses --diamond $GOV` (or `showDiamondFacets`) is unchanged.
-
----
-
-## 6. Rollback
-
-Switch the proxy back to `PREV` with steps 3–5 and `--config-version $PREV`. Configuration
-versions are immutable, so `PREV` still points to the original facet; nothing is redeployed.
-Records written by `ProofFacet` stay readable, because both facets use the same storage layout
-(`test/ProofUpgrade.spec.ts`, "rollback").
-
-Proxies on version 0 cannot be rolled back this way: they follow the latest configuration. To
-move them back, register yet another configuration version pointing to the original business
-logic version, or pin them with `setIsbeProxyConfiguration --config-version $PREV`.
-
----
-
-## 7. Known inconsistencies
-
-Found while preparing this procedure (ISBEMAIN-282). None of them blocks the upgrade, and none
-is changed by it. Each is covered by a test in `test/ProofUpgrade.spec.ts`.
-
-### 7.1 The ProxyFactory index does not follow setIsbeProxyConfiguration
-
-`ProxyFactory` writes `configurationToProxyAddress`, `proxyAddressToConfigurationId` and
-`proxyAddressToVersion` once, in `deployUseCase`. After the switch, `getConfigurationByProxy`
-still returns (`$CONFIG_ID`, `PREV`) and `getDeployedProxiesByConfiguration(…, NEXT)` does not
-list the proxy. Anything that reads these to find "the proxies on version X" is wrong after an
-upgrade; read the proxy's storage instead (`getIsbeProxyConfiguration`).
-
-### 7.2 Proxies on version 0 follow every new version
-
-A proxy deployed with configuration version 0 resolves the latest version on every call, so it
-moves to `ProofFacet` as soon as step 2 is mined, without any proxy-level action. Any
-`setConfig` on `$CONFIG_ID` changes such proxies at once.
-
-### 7.3 Business version 0 is resolved at registration
-
-In `setConfiguration`, a business version 0 is resolved to the latest business logic version
-**when the configuration is registered**: the facets are snapshotted then. `getConfiguration`
-still reports 0, and `_getFacetAddress` (used for init calls) resolves the current latest. So
-the configuration reads as "latest" while its proxies keep the facet that was latest at
-registration. The deployers (`deployAllClean`, `deployProofForEntity`) register configurations
-with business version 0.
-
-### 7.4 setConfiguration adds the built-in facets at their latest version
-
-Every configuration version gets the pause, access control, access control DID, cut and loupe
-facets added by `setConfiguration`, each resolved to its **latest** business logic version at
-registration (and reported with version 0 by `getConfiguration`, as in 7.3). The caller cannot
-choose their versions. So a new configuration version made only to change one use-case facet
-also picks up any newer built-in facet, and switching a proxy to it upgrades those too. The
-pre-flight (step 3.3) and the check after step 2 catch it; if it happens, the rename and the
-built-in upgrade cannot be separated without first deploying the older built-in versions again
-as new versions.
-
-### 7.5 Deployers pin proxies to configuration version 1
-
-`CleanUseCaseDeployer` and `UseCaseDeployer` deploy proxies with configuration version 1
-regardless of the version `setupConfiguration` returned. If the configuration already had a
-version, a new deployment runs version 1 instead of the one just registered.
-
-### 7.6 No governance path for setIsbeProxyConfiguration
-
-`deployUseCase` gives `CONFIGURATION_MANAGER_ROLE` only to the factory (the governance
-diamond), and `DEFAULT_ADMIN_ROLE` to the factory and the deploying account. The governance
-diamond calls proxies only to pause and unpause them (`pauseIsbe`, `unpauseIsbe`); nothing in it
-forwards `grantRole` or `setIsbeProxyConfiguration`, so it cannot use either role for an
-upgrade. Upgrading a pinned proxy therefore needs the deploying account (or another
-`DEFAULT_ADMIN_ROLE` member) to lend the role (steps 3 and 5). If that key is lost, the proxy
-can only be upgraded if it is on version 0.
-
-### 7.7 Pause blocks role changes
-
-While a proxy is paused, `grantRole` and `revokeRole` revert with `IsPaused`. Pausing a proxy
-between steps 3 and 5 leaves the operator holding `CONFIGURATION_MANAGER_ROLE` until it is
-unpaused.
-
-### 7.8 The configuration management address is a parameter
-
-`setIsbeProxyConfiguration` takes the configuration management contract as an argument and
-stores it, after checking that the configuration exists there. A holder of
-`CONFIGURATION_MANAGER_ROLE` can point the proxy at any contract that implements the interface.
-This is why the role is lent for one call and taken back.
-
-### 7.9 No getter for the proxy's own configuration
-
-`IsbeLoupeFacet` exposes facets but not the proxy's (configuration id, version).
-`getIsbeProxyConfiguration` reads the two storage slots
-(`keccak256('isbe.contracts.isbe.proxy.storage')` and the next one) directly.
-
----
-
-## 8. Consumer compatibility
-
-Reviewed against `red-isbe/isbe-proof` (main, "ISBE Proof 0.1.0") and
-`red-isbe/isbe-evidence-verifier` (main). Neither is modified by ISBEMAIN-282.
-
-| What the consumer uses                                                                          | After the upgrade                          |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| Human-readable ABI of the ten functions                                                         | Same selectors and return types            |
-| `EvidenceRegistered`, `EvidenceRegisteredByAccount` and their topics, including historical logs | Same topics; old and new logs decode alike |
-| Custom errors                                                                                   | Same selectors                             |
-| `HASH_TIMESTAMP_ROLE`                                                                           | Same value; members kept                   |
-| Fixed proxy addresses (PRE, PRO)                                                                | Same addresses                             |
-| `EVIDENCE_CONTRACT_ADDRESS` environment variable                                                | Unchanged (consumer naming)                |
-| DID service type `ISBEEvidenceRegistry`                                                         | Unchanged (published in DID documents)     |
-| User-facing strings that say "EvidenceRegistry"                                                 | Cosmetic; for the consumers to rename      |
-| `@red-isbe/isbe-contracts` package                                                              | Not used by either                         |
+The original facet keeps its existing verification as `EvidenceRegistryFacet`; check it is
+still verified, since it is the rollback target. See also
+[`tasks/blockscout/README.md`](../../tasks/blockscout/README.md).

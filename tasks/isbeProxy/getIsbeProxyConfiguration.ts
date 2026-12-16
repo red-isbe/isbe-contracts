@@ -23,7 +23,7 @@ import {
  update.
 
  npx hardhat getIsbeProxyConfiguration --network localhost \
-  --proxy "0xD44c2BcE325c2165b675E2969c8a1046444b63E4"
+  --proxy <use case proxy address>
  */
 task(
     'getIsbeProxyConfiguration',

@@ -120,7 +120,10 @@ npx hardhat blockscout:generate \
 ```
 
 Los facets de lógica de negocio del Use Case (p. ej. `ProofFacet`)
-se verifican igual que cualquier facet.
+se verifican igual que cualquier facet, en la dirección del facet (la que devuelve
+`deployBusinessLogic`), nunca en la del proxy. El procedimiento completo de `ProofFacet`
+(build-info congelado, comprobaciones por API y evidencias) está en la sección 8 de
+[`Proof-Upgrade-Procedure.md`](../../docs/deployments/Proof-Upgrade-Procedure.md#8-blockscout-verification).
 
 ### Compilaciones históricas
 
