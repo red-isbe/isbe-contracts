@@ -600,7 +600,7 @@ async function analyzeBusinessLogicRegistry(
             },
             {
                 key: '0xb84a16ff9aa61d5a1a2bad20063e6d47a6aee28c520725df3ab67aeae341896e',
-                name: 'EvidenceRegistryFacet',
+                name: 'ProofFacet',
             },
         ]
 

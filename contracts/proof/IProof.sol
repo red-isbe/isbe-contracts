@@ -15,8 +15,9 @@ limitations under the License.
 pragma solidity ^0.8.28;
 
 /**
- * @title IEvidenceRegistry
- * @notice Evidence registry ("registro de evidencia", proof of existence). Every record
+ * @title IProof
+ * @notice Proof use case: evidence registry ("registro de evidencia", proof of existence).
+ *         Every record
  *         belongs to exactly one identity, of one of two kinds that never mix:
  *         - an entity DID, when registered through one of its service DIDs
  *           (registerEvidence), or
@@ -42,8 +43,13 @@ pragma solidity ^0.8.28;
  *        DID already holds it, and revoking either one leaves the other in place.
  *      DID records and account records live in separate mappings and are read with
  *      separate functions, so an account is never reported as a DID nor vice versa.
+ *
+ *      Formerly IEvidenceRegistry (renamed in ISBEMAIN-282). Functions, events, errors and
+ *      the EvidenceRecord struct keep their names on purpose: selectors, event topics,
+ *      error selectors and the ERC-165 interface id (0xd46be940) are the ones deployed
+ *      proxies and their consumers already use. See docs/adrs/ADR_014-Proof-Rename.md.
  */
-interface IEvidenceRegistry {
+interface IProof {
     /**
      * @notice Evidence record of one (hash, identity) pair, packed in two storage slots
      * @param signer Address that sent the registration: the service DID key (DID flow)

@@ -28,8 +28,10 @@ bytes32 constant _ASSET_EVENT_TRACKER_RESOLVER_KEY = 0x112dd723577b76611d03a5df6
 // keccak256('isbe.contracts.hash.timestamp.resolver.key');
 bytes32 constant _HASH_TIMESTAMP_RESOLVER_KEY = 0xf4e751bf7e74c25f287942d8743e3d0fdfb08f29556e786178a50e2d69dc403a;
 
+// Proof use case (formerly EvidenceRegistry). The preimage keeps the old name on purpose: the
+// business id identifies the business logic already deployed (ISBEMAIN-282, ADR_014).
 // keccak256('isbe.contracts.evidence.registry.resolver.key');
-bytes32 constant _EVIDENCE_REGISTRY_RESOLVER_KEY = 0xb84a16ff9aa61d5a1a2bad20063e6d47a6aee28c520725df3ab67aeae341896e;
+bytes32 constant _PROOF_RESOLVER_KEY = 0xb84a16ff9aa61d5a1a2bad20063e6d47a6aee28c520725df3ab67aeae341896e;
 
 // keccak256('isbe.contracts.erc20.resolver.key');
 bytes32 constant _ERC20_RESOLVER_KEY = 0x2428f215905ecd05cc26794e218b9fad455e6ae2ca828b2f1c1903e8770265ad;

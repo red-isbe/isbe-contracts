@@ -24,11 +24,11 @@ export const HASH_TIMESTAMP_CONFIGURATIONS = {
     },
 }
 
-// Evidence registry attributed to entity DIDs (ISBECORE-285)
-export const EVIDENCE_REGISTRY_CONFIGURATIONS = {
+// Proof: evidence attributed to entity DIDs or accounts (ISBECORE-285, renamed in ISBEMAIN-282)
+export const PROOF_CONFIGURATIONS = {
     BASE: {
-        resolver_keys: [UTILITY_RESOLVER_KEYS.EVIDENCE_REGISTRY],
-        id: CONFIGURATION_IDS.EVIDENCE_REGISTRY,
+        resolver_keys: [UTILITY_RESOLVER_KEYS.PROOF],
+        id: CONFIGURATION_IDS.PROOF,
     },
 }
 
@@ -39,10 +39,10 @@ export const UTILITY_USE_CASE_CONFIGS = {
         'utility',
         'Hash Timestamp Service'
     ),
-    EVIDENCE_REGISTRY: createTokenConfig(
-        EVIDENCE_REGISTRY_CONFIGURATIONS.BASE,
+    PROOF: createTokenConfig(
+        PROOF_CONFIGURATIONS.BASE,
         'utility',
-        'Evidence Registry Service'
+        'Proof Service'
     ),
 }
 
@@ -85,10 +85,10 @@ export const UTILITY_DEFINITIONS = [
         artifactPath: ARTIFACT_PATHS.HASH_TIMESTAMP,
     },
     {
-        description: CONTRACT_NAMES.EVIDENCE_REGISTRY,
-        key: UTILITY_RESOLVER_KEYS.EVIDENCE_REGISTRY,
-        contractName: CONTRACT_NAMES.EVIDENCE_REGISTRY,
-        artifactPath: ARTIFACT_PATHS.EVIDENCE_REGISTRY,
+        description: CONTRACT_NAMES.PROOF,
+        key: UTILITY_RESOLVER_KEYS.PROOF,
+        contractName: CONTRACT_NAMES.PROOF,
+        artifactPath: ARTIFACT_PATHS.PROOF,
     },
     {
         description: CONTRACT_NAMES.OWNABLE,

@@ -14,15 +14,18 @@ limitations under the License.
 ----------------------------------------------------------------------------------- */
 pragma solidity ^0.8.28;
 
-import {_EVIDENCE_REGISTRY_RESOLVER_KEY} from '../constants/resolverKeys.sol';
-import {EvidenceRegistry} from './EvidenceRegistry.sol';
+import {_PROOF_RESOLVER_KEY} from '../constants/resolverKeys.sol';
+import {Proof} from './Proof.sol';
 import {
     IEIP2535Introspection
 } from '../proxies/eip2535/interfaces/IEIP2535Introspection.sol';
 
-/// @title EvidenceRegistryFacet
-/// @notice Evidence registry facet attributed to entity DIDs or authorised accounts
-contract EvidenceRegistryFacet is EvidenceRegistry, IEIP2535Introspection {
+/// @title ProofFacet
+/// @notice Proof use case facet: evidence attributed to entity DIDs or authorised accounts
+/// @dev Formerly EvidenceRegistryFacet. Its business id is still
+///      keccak256('isbe.contracts.evidence.registry.resolver.key'), so it deploys as a new
+///      version of the same business logic and existing proxies upgrade in place.
+contract ProofFacet is Proof, IEIP2535Introspection {
     function interfacesIntrospection()
         external
         pure
@@ -37,7 +40,7 @@ contract EvidenceRegistryFacet is EvidenceRegistry, IEIP2535Introspection {
         override
         returns (bytes32 businessId_)
     {
-        businessId_ = _EVIDENCE_REGISTRY_RESOLVER_KEY;
+        businessId_ = _PROOF_RESOLVER_KEY;
     }
 
     function selectorsIntrospection()

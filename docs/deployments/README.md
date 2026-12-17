@@ -9,6 +9,10 @@ Historical deployment logs have been archived to [`./archive/`](./archive/SUMMAR
 - **Archive Summary**: Overview of all historical deployments
 - **Archived Logs**: Detailed logs from October-November 2025 deployments
 
+## Procedures
+
+- [`Proof-Upgrade-Procedure.md`](./Proof-Upgrade-Procedure.md): upgrade a deployed evidence registry proxy to `ProofFacet` in place (ISBEMAIN-282)
+
 ## Current Deployment Tools
 
 For current deployment procedures, use the Hardhat tasks:
