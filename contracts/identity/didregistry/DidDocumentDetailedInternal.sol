@@ -594,6 +594,26 @@ abstract contract DidDocumentDetailedInternal is
         );
     }
 
+    /**
+     * @notice Ensures a capabilityInvocation relationship uses a network-curve key
+     * @dev Only network-curve keys can sign transactions on the network
+     *      (ISBECORE-597, bug 3.1.5). Other relationships accept any curve.
+     */
+    function _checkCapabilityInvocationCurve(
+        bytes32 _did,
+        string memory _name,
+        bytes32 _vMethodId
+    ) internal view {
+        if (!_equalStrings(_name, _CAPABILITY_INVOCATION_RELATIONSHIP)) return;
+        DidDocumentsStorage storage $ = _didDocumentsStorage();
+        require(
+            $.didList[_did].vMethods[_vMethodId].ellipticType ==
+                $.networkEllipticType,
+            IDidVerificationRelationship
+                .CapabilityInvocationMustUseNetworkCurve(_did, _vMethodId)
+        );
+    }
+
     function _checkVMethodNotRevoked(
         bytes32 _did,
         bytes32 _vMethodId
