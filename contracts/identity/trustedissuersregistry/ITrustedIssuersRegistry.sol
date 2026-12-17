@@ -152,6 +152,16 @@ interface ITrustedIssuersRegistry {
     error RevisionHasNotBeenFound();
 
     /**
+     * @notice Thrown when a revoked accreditation would get a new revision
+     * @dev A revocation is final (ISBECORE-599, bug 3.2.2): the accreditation cannot
+     *      change type again nor get new data, not even from the admin. To accredit the
+     *      issuer again, issue a new accreditation.
+     * @param did DID of the issuer
+     * @param attributeId Attribute identifier of the revoked accreditation
+     */
+    error AttributeIsRevoked(bytes32 did, bytes32 attributeId);
+
+    /**
      * @notice Thrown when setAttributeMetadata is called with a zero domain
      */
     error InvalidDomain();
