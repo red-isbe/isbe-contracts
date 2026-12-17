@@ -32,7 +32,6 @@ abstract contract DomainsRegistryInternal is Common {
     }
     struct Domain {
         string domainId;
-        bool exists;
         bytes32[] controllerKeys;
         mapping(bytes32 controllerKey => Controller) controllers;
     }
@@ -50,8 +49,7 @@ abstract contract DomainsRegistryInternal is Common {
         RegistryStorage storage registry = _registryStorage();
         bytes32 domainKey = keccak256(bytes(domainId));
         Domain storage domain = registry.domains[domainKey];
-        if (!domain.exists) {
-            domain.exists = true;
+        if (bytes(domain.domainId).length == 0) {
             domain.domainId = domainId;
             registry.domainKeys.push(domainKey);
         }
@@ -148,6 +146,7 @@ abstract contract DomainsRegistryInternal is Common {
         Controller storage controller,
         uint256 timestamp
     ) internal view returns (bool) {
+        // BINARY SEARCH
         // Find the first strictly later start, skipping every equal start.
         uint256 low;
         uint256 high = controller.periods.length;
