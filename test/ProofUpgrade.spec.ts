@@ -1281,7 +1281,7 @@ describe('Proof upgrade from the original EvidenceRegistryFacet (ISBEMAIN-282)',
             return { accessControl, loupe }
         }
 
-        it('GIVEN ProofFacet deployed as business version 2 WHEN a configuration is registered with the explicit business version 1 THEN getConfiguration reports 1 but every selector is routed to version 2', async () => {
+        it('GIVEN ProofFacet deployed as business version 2 WHEN a configuration is registered with the explicit business version 1 THEN every selector is routed to version 1', async () => {
             const f = await loadFixture(deployOriginalFixture)
             const { bytecode } = await ethers.getContractFactory('ProofFacet')
             const proofFacet = (
@@ -1292,8 +1292,7 @@ describe('Proof upgrade from the original EvidenceRegistryFacet (ISBEMAIN-282)',
                 )
             ).args.businessAddress as string
 
-            // ConfigurationManagementInternal._addGovernanceFacetsAndBuildAddressList
-            // resolves every entry with _getBusinessLogicAddress(id, 0): the latest.
+            // A configuration routes the business version it names (ISBECORE-711).
             const version = (
                 await getEvent(
                     'ConfigurationSet',
@@ -1321,24 +1320,28 @@ describe('Proof upgrade from the original EvidenceRegistryFacet (ISBEMAIN-282)',
                         version,
                         iface.getFunction(name)!.selector
                     )
-                ).to.equal(proofFacet)
-            expect(
-                await f.isbeFactory.facetAddresses(CONFIGURATION_ID, version)
-            ).not.to.include(f.originalFacet)
+                ).to.equal(f.originalFacet)
+            const routed = await f.isbeFactory.facetAddresses(
+                CONFIGURATION_ID,
+                version
+            )
+            expect(routed).to.include(f.originalFacet)
+            expect(routed).not.to.include(proofFacet)
         })
 
-        it('GIVEN a proxy on version 0 moved to ProofFacet by step 2 WHEN a configuration naming the original business version is registered THEN it still runs ProofFacet', async () => {
+        it('GIVEN a proxy on version 0 moved to ProofFacet by step 2 WHEN a configuration naming the original business version is registered THEN it runs the original facet again', async () => {
             const f = await loadFixture(deployOriginalFixture)
             const { loupe } = await floating(f)
-            const { proofFacet } = await stageProof(f)
+            await stageProof(f)
 
-            // Re-registering the original business version: it does not roll anything back.
+            // Re-registering the original business version rolls back every proxy on
+            // version 0, because the configuration routes the version it names (ISBECORE-711).
             await f.isbeFactory.setConfiguration(CONFIGURATION_ID, [
                 { businessId: BUSINESS_ID, version: 1 },
             ])
 
             expect(await facetOfEverySelector(loupe)).to.deep.equal(
-                SELECTOR_NAMES.map(() => proofFacet)
+                SELECTOR_NAMES.map(() => f.originalFacet)
             )
             expect(await proxyConfiguration(f.floatingProxy)).to.deep.equal([
                 CONFIGURATION_ID,
@@ -1693,7 +1696,7 @@ describe('Proof upgrade from the original EvidenceRegistryFacet (ISBEMAIN-282)',
             ])
         })
 
-        it('GIVEN another business logic version deployed between steps 1 and 2 WHEN switching with the facet step 1 produced THEN rejects, because the configuration routes to the newer one', async () => {
+        it('GIVEN another business logic version deployed between steps 1 and 2 WHEN switching with the facet step 1 produced THEN the switch is simulated, because the configuration routes the version it names', async () => {
             const f = await loadFixture(deployOriginalFixture)
             const { bytecode } = await ethers.getContractFactory('ProofFacet')
             const step1 = (
@@ -1709,16 +1712,19 @@ describe('Proof upgrade from the original EvidenceRegistryFacet (ISBEMAIN-282)',
                 { businessId: BUSINESS_ID, version: step1.version },
             ])
 
-            await expect(
-                hre.run(
-                    'setIsbeProxyConfiguration',
-                    await switchArgs(f, {
-                        expectedFacet: step1.businessAddress,
-                        dryRun: true,
-                        simulateFrom: f.factoryAddress,
-                    })
-                )
-            ).to.be.rejectedWith(/is not in the target configuration/)
+            const result = await hre.run(
+                'setIsbeProxyConfiguration',
+                await switchArgs(f, {
+                    expectedFacet: step1.businessAddress,
+                    dryRun: true,
+                    simulateFrom: f.factoryAddress,
+                })
+            )
+
+            expect(result.dryRun).to.equal(true)
+            expect(result.diff.changed).to.have.length(
+                (await proofSelectors(f)).length
+            )
         })
 
         it('GIVEN CONFIGURATION_MANAGER_ROLE left with another account WHEN switching THEN rejects until that grant is revoked', async () => {

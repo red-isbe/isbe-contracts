@@ -32,15 +32,16 @@ selector in that configuration version. The upgrade:
 Steps 1 and 2 touch only the governance registries; step 3 writes the proxy's own
 configuration slots. Records stay at the storage position kept by ADR_014.
 
-**A configuration routes the latest business logic.** `setConfiguration` stores the business
-versions it is given, but snapshots the facets of the **latest** business logic of each id at
-registration (`_addGovernanceFacetsAndBuildAddressList`), and adds the built-in facets (pause,
-access control, access control DID, cut, loupe) at their latest versions too. So
-`getConfiguration` says which version was asked for, while `facets` / `facetAddress` say what
-is routed. Every check below compares what is routed. Consequences:
+**A configuration routes the business versions it names.** `setConfiguration` snapshots, at
+registration, the facet of the business version given for each id (version 0 means the latest
+one at that moment), and adds the built-in facets (pause, access control, access control DID,
+cut, loupe) at their latest versions (ISBECORE-711). Every check below compares what is routed
+(`facets` / `facetAddress`). Consequences:
 
-- Nothing may deploy another version of the Proof business id or of a built-in facet between
-  steps 1 and 2. `setIsbeProxyConfiguration --expected-facet` refuses the switch if it happened.
+- Nothing may deploy another version of a built-in facet between steps 1 and 3: the new
+  configuration would route it. `setIsbeProxyConfiguration --expected-facet` refuses the switch
+  if it happened. A new version of the Proof business id does not matter, since step 3 names
+  version `N+1`.
 - Proxies deployed on configuration version 0 follow the latest configuration version and move
   to `ProofFacet` as soon as step 2 is mined; their rollback is described in
   [7.2](#72-proxies-on-configuration-version-0).
@@ -228,18 +229,17 @@ Section 5 with
 
 ### 7.2 Proxies on configuration version 0
 
-Registering a configuration that names the original business version **does not** roll them
-back: it routes the latest business logic, `ProofFacet` (section 1). Instead:
+Registering a configuration that names the original business version rolls **all** of them back,
+since every proxy on version 0 follows the latest configuration version (section 1). Choose:
 
 - **(a) Pin the proxy to `PREV`** (preferred; needs its admin): section 5 with
   `TARGET=(--proxy <proxy> --config-version $PREV --expected-current-version 0 --expected-facet $ORIGINAL_FACET)`.
-- **(b) Without the proxy's admin**: deploy the original bytecode again
-  (`test/fixtures/legacy/EvidenceRegistryFacet.json`) as business version `N+2`, then register a
-  new configuration version with it. Every proxy on version 0 follows it; pinned proxies do not.
-  Check that its runtime code equals the original facet's and that its facets differ from
-  `PREV` only in the Proof facet's address.
+- **(b) Without the proxy's admin**: register a new configuration version that names the
+  original business version: `setConfig --business-ids "[\"$BUSINESS_ID\"]" --versions "[N]"`.
+  Every proxy on version 0 follows it; pinned proxies do not. Check that its facets equal those
+  of `PREV`.
 
-Both paths, and the one that does not work, are tested in `test/ProofUpgrade.spec.ts`.
+Both paths are tested in `test/ProofUpgrade.spec.ts`.
 
 ---
 
