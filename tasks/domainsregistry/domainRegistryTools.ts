@@ -29,7 +29,7 @@ task('domainregistry:addController', 'Add a controller to a domain')
         'DomainsRegistry contract address (use-case proxy)'
     )
     .addParam('domainId', 'Case-sensitive domain identifier')
-    .addParam('did', 'Case-sensitive controller DID')
+    .addParam('did', 'Controller DID (0x followed by 64 hex digits)')
     .setAction(async ({ contractAddress, domainId, did }, hre) => {
         try {
             const signing = SignatureProviderFactory.create(hre)
@@ -73,7 +73,7 @@ task('domainregistry:removeController', 'Remove a controller from a domain')
         'DomainsRegistry contract address (use-case proxy)'
     )
     .addParam('domainId', 'Case-sensitive domain identifier')
-    .addParam('did', 'Case-sensitive controller DID')
+    .addParam('did', 'Controller DID (0x followed by 64 hex digits)')
     .setAction(async ({ contractAddress, domainId, did }, hre) => {
         try {
             const signing = SignatureProviderFactory.create(hre)
@@ -250,7 +250,7 @@ task('domainregistry:isController', 'isController (read-only)')
         'DomainsRegistry contract address (use-case proxy)'
     )
     .addParam('domainId', 'Case-sensitive domain identifier')
-    .addParam('did', 'Case-sensitive controller DID')
+    .addParam('did', 'Controller DID (0x followed by 64 hex digits)')
     .setAction(async ({ contractAddress, domainId, did }, hre) => {
         try {
             console.log('DomainsRegistry · isController (read-only)')
@@ -291,7 +291,7 @@ task('domainregistry:isControllerAt', 'isControllerAt (read-only)')
         'DomainsRegistry contract address (use-case proxy)'
     )
     .addParam('domainId', 'Case-sensitive domain identifier')
-    .addParam('did', 'Case-sensitive controller DID')
+    .addParam('did', 'Controller DID (0x followed by 64 hex digits)')
     .addParam(
         'timestamp',
         'Unix timestamp at or before the current block time (uint256 decimal string)'

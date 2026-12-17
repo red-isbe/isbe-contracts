@@ -18,36 +18,30 @@ pragma solidity ^0.8.28;
 interface IDomainsRegistry {
     event ControllerAdded(
         string domainId,
-        string did,
+        bytes32 did,
         uint256 timestamp,
         address indexed actor
     );
     event ControllerRemoved(
         string domainId,
-        string did,
+        bytes32 did,
         uint256 timestamp,
         address indexed actor
     );
-    error ControllerAlreadyActive(string domainId, string did);
-    error ControllerNotActive(string domainId, string did);
+    error ControllerAlreadyActive(string domainId, bytes32 did);
+    error ControllerNotActive(string domainId, bytes32 did);
     error InvalidPageSize(uint256 pageSize);
     error FutureTimestamp(uint256 timestamp);
 
     /// @notice Open a new control period. Requires the registry role and an unpaused proxy.
     /// @param domainId Case-sensitive domain identifier.
-    /// @param did Case-sensitive controller DID.
-    function addController(
-        string calldata domainId,
-        string calldata did
-    ) external;
+    /// @param did Controller DID as a 32-byte identifier.
+    function addController(string calldata domainId, bytes32 did) external;
 
     /// @notice Close the active period. Requires the registry role and an unpaused proxy.
     /// @param domainId Case-sensitive domain identifier.
-    /// @param did Case-sensitive controller DID.
-    function removeController(
-        string calldata domainId,
-        string calldata did
-    ) external;
+    /// @param did Controller DID as a 32-byte identifier.
+    function removeController(string calldata domainId, bytes32 did) external;
 
     /// @notice List registered domains in registration order, including inactive domains.
     /// @param page Zero-based page index.
@@ -63,7 +57,7 @@ interface IDomainsRegistry {
     /// @return Matching identifiers in registry order.
     function getControllers(
         string calldata domainId
-    ) external view returns (string[] memory);
+    ) external view returns (bytes32[] memory);
 
     /// @notice List DIDs active at the timestamp in first-association order.
     /// @dev DO NOT USE THIS FUNCTION INSIDE A TRANSACTION.
@@ -74,26 +68,26 @@ interface IDomainsRegistry {
     function getControllersAt(
         string calldata domainId,
         uint256 timestamp
-    ) external view returns (string[] memory);
+    ) external view returns (bytes32[] memory);
 
     /// @notice Check whether the specified association has an open period.
     /// @param domainId Case-sensitive domain identifier.
-    /// @param did Case-sensitive controller DID.
+    /// @param did Controller DID as a 32-byte identifier.
     /// @return Whether the controller matches.
     function isController(
         string calldata domainId,
-        string calldata did
+        bytes32 did
     ) external view returns (bool);
 
     /// @notice Check membership after all changes at the timestamp using inclusive starts and exclusive ends.
     /// @dev DO NOT USE THIS FUNCTION INSIDE A TRANSACTION.
     /// @param domainId Case-sensitive domain identifier.
-    /// @param did Case-sensitive controller DID.
+    /// @param did Controller DID as a 32-byte identifier.
     /// @param timestamp Unix timestamp at or before the current block time.
     /// @return Whether the controller matches.
     function isControllerAt(
         string calldata domainId,
-        string calldata did,
+        bytes32 did,
         uint256 timestamp
     ) external view returns (bool);
 }

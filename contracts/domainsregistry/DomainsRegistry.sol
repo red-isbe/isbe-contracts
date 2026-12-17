@@ -23,14 +23,14 @@ abstract contract DomainsRegistry is IDomainsRegistry, DomainsRegistryInternal {
     /// @inheritdoc IDomainsRegistry
     function addController(
         string calldata domainId,
-        string calldata did
+        bytes32 did
     )
         external
         override
         whenNotPaused
         onlyRole(_DOMAINS_REGISTRY_ROLE)
         emptyString(domainId)
-        emptyString(did)
+        bytes32IsNotZero(did)
     {
         _addController(domainId, did);
     }
@@ -38,14 +38,14 @@ abstract contract DomainsRegistry is IDomainsRegistry, DomainsRegistryInternal {
     /// @inheritdoc IDomainsRegistry
     function removeController(
         string calldata domainId,
-        string calldata did
+        bytes32 did
     )
         external
         override
         whenNotPaused
         onlyRole(_DOMAINS_REGISTRY_ROLE)
         emptyString(domainId)
-        emptyString(did)
+        bytes32IsNotZero(did)
     {
         _removeController(domainId, did);
     }
@@ -61,7 +61,7 @@ abstract contract DomainsRegistry is IDomainsRegistry, DomainsRegistryInternal {
     /// @inheritdoc IDomainsRegistry
     function getControllers(
         string calldata domainId
-    ) external view override returns (string[] memory) {
+    ) external view override returns (bytes32[] memory) {
         return _controllers(domainId, block.timestamp, false);
     }
 
@@ -69,7 +69,7 @@ abstract contract DomainsRegistry is IDomainsRegistry, DomainsRegistryInternal {
     function getControllersAt(
         string calldata domainId,
         uint256 timestamp
-    ) external view override returns (string[] memory) {
+    ) external view override returns (bytes32[] memory) {
         require(timestamp <= block.timestamp, FutureTimestamp(timestamp));
         return _controllers(domainId, timestamp, true);
     }
@@ -77,23 +77,19 @@ abstract contract DomainsRegistry is IDomainsRegistry, DomainsRegistryInternal {
     /// @inheritdoc IDomainsRegistry
     function isController(
         string calldata domainId,
-        string calldata did
+        bytes32 did
     ) external view override returns (bool) {
-        return _active(_domain(domainId).controllers[keccak256(bytes(did))]);
+        return _active(_domain(domainId).controllers[did]);
     }
 
     /// @inheritdoc IDomainsRegistry
     function isControllerAt(
         string calldata domainId,
-        string calldata did,
+        bytes32 did,
         uint256 timestamp
     ) external view override returns (bool) {
         require(timestamp <= block.timestamp, FutureTimestamp(timestamp));
-        return
-            _activeAt(
-                _domain(domainId).controllers[keccak256(bytes(did))],
-                timestamp
-            );
+        return _activeAt(_domain(domainId).controllers[did], timestamp);
     }
     function _implementedInterfaces()
         internal

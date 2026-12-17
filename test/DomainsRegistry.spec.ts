@@ -22,7 +22,7 @@ const KEY = ethers.id('isbe.contracts.domains.registry.resolver.key')
 const ROLE = ethers.id('isbe.contracts.role.domains.registry')
 const CONFIG = ethers.id('isbe.contracts.configuration.domains.registry.test')
 const DOMAIN = 'Example.org'
-const DID = 'did:example:Alice'
+const DID = ethers.id('did:example:Alice')
 
 async function registryFixture() {
     const [admin, operator, reader] = await ethers.getSigners()
@@ -73,7 +73,7 @@ describe('DomainsRegistry', function () {
     it('requires the registry role even for the controller and enforces revocation', async function () {
         const { registry, access, reader, operator } =
             await loadFixture(registryFixture)
-        const subject = 'did:pkh:' + reader.address
+        const subject = ethers.id('did:pkh:' + reader.address)
         await registry.addController(DOMAIN, subject)
         const unauthorized = registry.connect(reader)
         for (const write of [
@@ -99,7 +99,7 @@ describe('DomainsRegistry', function () {
         await registry.addController(DOMAIN, DID)
         await factory.pauseIsbe(proxy)
         await expect(
-            registry.addController(DOMAIN, 'other')
+            registry.addController(DOMAIN, ethers.id('did:example:other'))
         ).to.be.revertedWithCustomError(registry, 'IsPaused')
         await expect(
             registry.removeController(DOMAIN, DID)
@@ -114,16 +114,16 @@ describe('DomainsRegistry', function () {
 
     it('rejects empty identifiers, duplicate additions and removals of inactive associations', async function () {
         const { registry } = await loadFixture(registryFixture)
-        for (const [domain, did] of [
-            ['', DID],
-            [DOMAIN, ''],
+        for (const [domain, did, error] of [
+            ['', DID, 'EmptyString'],
+            [DOMAIN, ethers.ZeroHash, 'EmptyBytes32'],
         ]) {
             await expect(
                 registry.addController(domain, did)
-            ).to.be.revertedWithCustomError(registry, 'EmptyString')
+            ).to.be.revertedWithCustomError(registry, error)
             await expect(
                 registry.removeController(domain, did)
-            ).to.be.revertedWithCustomError(registry, 'EmptyString')
+            ).to.be.revertedWithCustomError(registry, error)
         }
         await expect(registry.removeController(DOMAIN, DID))
             .to.be.revertedWithCustomError(registry, 'ControllerNotActive')
@@ -161,7 +161,7 @@ describe('DomainsRegistry', function () {
     it('retains independent half-open histories and first-association order across reactivation', async function () {
         const { registry, operator } = await loadFixture(registryFixture)
         const start = (await time.latest()) + 10
-        const second = DID.toLowerCase()
+        const second = ethers.id('did:example:alice')
         await time.setNextBlockTimestamp(start)
         await expect(registry.addController(DOMAIN, DID))
             .to.emit(registry, 'ControllerAdded')
@@ -205,6 +205,7 @@ describe('DomainsRegistry', function () {
     it('uses the final state of a block for equal starts and zero-duration periods', async function () {
         const { registry, operator } = await loadFixture(registryFixture)
         const timestamp = (await time.latest()) + 10
+        const temporary = ethers.id('did:example:temporary')
         let nonce = await operator.getNonce()
         const overrides = () => ({ nonce: nonce++, gasLimit: 700000n })
         await network.provider.send('evm_setAutomine', [false])
@@ -213,12 +214,8 @@ describe('DomainsRegistry', function () {
                 await registry.addController(DOMAIN, DID, overrides()),
                 await registry.removeController(DOMAIN, DID, overrides()),
                 await registry.addController(DOMAIN, DID, overrides()),
-                await registry.addController(DOMAIN, 'temporary', overrides()),
-                await registry.removeController(
-                    DOMAIN,
-                    'temporary',
-                    overrides()
-                ),
+                await registry.addController(DOMAIN, temporary, overrides()),
+                await registry.removeController(DOMAIN, temporary, overrides()),
             ]
             await time.setNextBlockTimestamp(timestamp)
             await network.provider.send('evm_mine')
@@ -237,7 +234,7 @@ describe('DomainsRegistry', function () {
             true
         )
         expect(
-            await registry.isControllerAt(DOMAIN, 'temporary', timestamp)
+            await registry.isControllerAt(DOMAIN, temporary, timestamp)
         ).to.equal(false)
         expect(
             await registry.getControllersAt(DOMAIN, timestamp)

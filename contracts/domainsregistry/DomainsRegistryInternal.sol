@@ -27,7 +27,6 @@ abstract contract DomainsRegistryInternal is Common {
         uint256 end;
     }
     struct Controller {
-        string did;
         Period[] periods;
     }
     struct Domain {
@@ -42,10 +41,7 @@ abstract contract DomainsRegistryInternal is Common {
 
     uint256 private constant _MAX_PAGE_SIZE = 100;
 
-    function _addController(
-        string calldata domainId,
-        string calldata did
-    ) internal {
+    function _addController(string calldata domainId, bytes32 did) internal {
         RegistryStorage storage registry = _registryStorage();
         bytes32 domainKey = keccak256(bytes(domainId));
         Domain storage domain = registry.domains[domainKey];
@@ -53,15 +49,13 @@ abstract contract DomainsRegistryInternal is Common {
             domain.domainId = domainId;
             registry.domainKeys.push(domainKey);
         }
-        bytes32 key = keccak256(bytes(did));
-        Controller storage controller = domain.controllers[key];
+        Controller storage controller = domain.controllers[did];
         require(
             !_active(controller),
             IDomainsRegistry.ControllerAlreadyActive(domainId, did)
         );
         if (controller.periods.length == 0) {
-            controller.did = did;
-            domain.controllerKeys.push(key);
+            domain.controllerKeys.push(did);
         }
         controller.periods.push(Period(block.timestamp, 0));
         emit IDomainsRegistry.ControllerAdded(
@@ -72,13 +66,8 @@ abstract contract DomainsRegistryInternal is Common {
         );
     }
 
-    function _removeController(
-        string calldata domainId,
-        string calldata did
-    ) internal {
-        Controller storage controller = _domain(domainId).controllers[
-            keccak256(bytes(did))
-        ];
+    function _removeController(string calldata domainId, bytes32 did) internal {
+        Controller storage controller = _domain(domainId).controllers[did];
         require(
             _active(controller),
             IDomainsRegistry.ControllerNotActive(domainId, did)
@@ -115,7 +104,7 @@ abstract contract DomainsRegistryInternal is Common {
         string calldata domainId,
         uint256 timestamp,
         bool historical
-    ) internal view returns (string[] memory dids) {
+    ) internal view returns (bytes32[] memory dids) {
         Domain storage domain = _domain(domainId);
         bytes32[] memory matches = new bytes32[](domain.controllerKeys.length);
         uint256 count;
@@ -130,9 +119,8 @@ abstract contract DomainsRegistryInternal is Common {
                 matches[count++] = key;
             }
         }
-        dids = new string[](count);
-        for (uint256 i; i < count; ++i)
-            dids[i] = domain.controllers[matches[i]].did;
+        dids = new bytes32[](count);
+        for (uint256 i; i < count; ++i) dids[i] = matches[i];
     }
 
     function _active(

@@ -10,7 +10,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ----------------------------------------------------------------------------------- */
-import { getAddress, ZeroAddress } from 'ethers'
+import { getAddress, isHexString, ZeroAddress, ZeroHash } from 'ethers'
 import type { Provider } from 'ethers'
 import type { ISignatureProvider } from '../../tasks/deployment/providers/ISignatureProvider'
 import { DEFAULT_TX_GAS_LIMIT } from '../../utils/constants'
@@ -32,8 +32,8 @@ export async function addController(
         throw new Error('Expected a nonzero proxy address')
     if (typeof domainId !== 'string' || domainId.length === 0)
         throw new Error('Expected a nonempty domain identifier')
-    if (typeof did !== 'string' || did.length === 0)
-        throw new Error('Expected a nonempty controller DID')
+    if (!isHexString(did, 32) || did === ZeroHash)
+        throw new Error('Expected a nonzero bytes32 controller DID')
     if ((await rpc.getCode(proxy)) === '0x')
         throw new Error(
             `No contract deployed at ${proxy} on the selected network`
@@ -104,7 +104,7 @@ export async function addController(
         if (
             parsed?.name === 'ControllerAdded' &&
             parsed.args.domainId === domainId &&
-            parsed.args.did === did &&
+            parsed.args.did === did.toLowerCase() &&
             getAddress(parsed.args.actor) === account
         ) {
             return {
