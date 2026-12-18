@@ -14,12 +14,12 @@ limitations under the License.
 ----------------------------------------------------------------------------------- */
 pragma solidity ^0.8.28;
 
-import {LibCommon} from '../core/LibCommon.sol';
-import {Common} from '../core/Common.sol';
+import {LibCommon} from '../../core/LibCommon.sol';
+import {Common} from '../../core/Common.sol';
 import {IDomainsRegistry} from './IDomainsRegistry.sol';
 import {
     _DOMAINS_REGISTRY_STORAGE_POSITION
-} from '../constants/storagePositions.sol';
+} from '../../constants/storagePositions.sol';
 
 /// @title Domain storage and controller period lookup
 abstract contract DomainsRegistryInternal is Common {

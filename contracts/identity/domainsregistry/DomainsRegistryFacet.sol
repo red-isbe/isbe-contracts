@@ -14,11 +14,11 @@ limitations under the License.
 ----------------------------------------------------------------------------------- */
 pragma solidity ^0.8.28;
 
-import {_DOMAINS_REGISTRY_RESOLVER_KEY} from '../constants/resolverKeys.sol';
+import {_DOMAINS_REGISTRY_RESOLVER_KEY} from '../../constants/resolverKeys.sol';
 import {DomainsRegistry} from './DomainsRegistry.sol';
 import {
     IEIP2535Introspection
-} from '../proxies/eip2535/interfaces/IEIP2535Introspection.sol';
+} from '../../proxies/eip2535/interfaces/IEIP2535Introspection.sol';
 
 /// @title DomainsRegistryFacet
 /// @notice Exposes registry metadata for the use-case proxy

@@ -16,7 +16,7 @@ pragma solidity ^0.8.28;
 
 import {DomainsRegistryInternal} from './DomainsRegistryInternal.sol';
 import {IDomainsRegistry} from './IDomainsRegistry.sol';
-import {_DOMAINS_REGISTRY_ROLE} from '../constants/roles.sol';
+import {_DOMAINS_REGISTRY_ROLE} from '../../constants/roles.sol';
 
 /// @title Domains registry business operations
 abstract contract DomainsRegistry is IDomainsRegistry, DomainsRegistryInternal {
