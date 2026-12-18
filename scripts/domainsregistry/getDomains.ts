@@ -33,6 +33,7 @@ export async function getDomains(
     if (proxy === ZeroAddress)
         throw new Error('Expected a nonzero proxy address')
     const pageIndex = uint256(page, 'page')
+    if (pageIndex === 0n) throw new Error('page must be at least 1')
     const size = uint256(pageSize, 'pageSize')
     if (size < 1n || size > 100n)
         throw new Error('pageSize must be between 1 and 100')
@@ -45,12 +46,19 @@ export async function getDomains(
         await import('../../typechain-types')
     const registry = DomainsRegistryFacet__factory.connect(proxy, rpc)
     try {
-        const domains = await registry.getDomains(pageIndex, size)
+        const [domains, total, howMany, prev, next] = await registry.getDomains(
+            pageIndex,
+            size
+        )
         return {
             proxy,
             page: pageIndex,
             pageSize: size,
             domains: Array.from(domains),
+            total,
+            howMany,
+            prev,
+            next,
         }
     } catch (error) {
         throw new RegistryOperationError(

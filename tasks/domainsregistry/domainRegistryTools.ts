@@ -116,7 +116,7 @@ task('domainregistry:getDomains', 'List registered domains (read-only)')
         'contractAddress',
         'DomainsRegistry contract address (use-case proxy)'
     )
-    .addParam('page', 'Zero-based page index (uint256 decimal string)')
+    .addParam('page', 'One-based page number (uint256 decimal string)')
     .addParam(
         'pageSize',
         'Number of domains per page, from 1 to 100 (uint256 decimal string)'
@@ -133,7 +133,7 @@ task('domainregistry:getDomains', 'List registered domains (read-only)')
                 hre.ethers.provider
             )
             console.log(
-                `Page: ${result.page}; page size: ${result.pageSize}; returned: ${result.domains.length}`
+                `Page: ${result.page}; page size: ${result.pageSize}; returned: ${result.howMany} of ${result.total}; previous: ${result.prev}; next: ${result.next}`
             )
             if (result.domains.length)
                 console.table(result.domains.map((domainId) => ({ domainId })))
@@ -164,7 +164,9 @@ task('domainregistry:getControllers', 'getControllers (read-only)')
         'DomainsRegistry contract address (use-case proxy)'
     )
     .addParam('domainId', 'Case-sensitive domain identifier')
-    .setAction(async ({ contractAddress, domainId }, hre) => {
+    .addParam('page', 'One-based page number')
+    .addParam('pageSize', 'Number of controllers per page, from 1 to 100')
+    .setAction(async ({ contractAddress, domainId, page, pageSize }, hre) => {
         try {
             console.log('DomainsRegistry · getControllers (read-only)')
             console.log('Network: ' + hre.network.name)
@@ -172,12 +174,17 @@ task('domainregistry:getControllers', 'getControllers (read-only)')
             const result = await getControllers(
                 contractAddress,
                 domainId,
+                page,
+                pageSize,
                 hre.ethers.provider
             )
             console.log('Domain: ' + domainId)
+            console.log(
+                `Returned ${result.howMany} of ${result.total}; previous: ${result.prev}; next: ${result.next}`
+            )
             if (result.controllers.length)
                 console.table(result.controllers.map((did) => ({ did })))
-            else console.log('No active controllers found.')
+            else console.log('No active controllers on this page.')
             return result
         } catch (error: unknown) {
             const reason =

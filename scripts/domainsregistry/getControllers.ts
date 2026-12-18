@@ -16,17 +16,24 @@ import { readRegistry } from './readRegistry'
 export async function getControllers(
     contractAddress: string,
     domainId: string,
+    page: string,
+    pageSize: string,
     rpc: Provider
 ) {
     const result = await readRegistry(
         contractAddress,
         rpc,
         'getControllers',
-        (registry) => registry.getControllers(domainId)
+        (registry) => registry.getControllers(domainId, page, pageSize)
     )
+    const [items, total, howMany, prev, next] = result.value
     return {
         proxy: result.proxy,
         domainId,
-        controllers: Array.from(result.value),
+        controllers: Array.from(items),
+        total,
+        howMany,
+        prev,
+        next,
     }
 }

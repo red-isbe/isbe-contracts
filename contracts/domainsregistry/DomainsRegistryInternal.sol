@@ -14,6 +14,7 @@ limitations under the License.
 ----------------------------------------------------------------------------------- */
 pragma solidity ^0.8.28;
 
+import {LibCommon} from '../core/LibCommon.sol';
 import {Common} from '../core/Common.sol';
 import {IDomainsRegistry} from './IDomainsRegistry.sol';
 import {
@@ -84,19 +85,81 @@ abstract contract DomainsRegistryInternal is Common {
     function _getDomains(
         uint256 page,
         uint256 pageSize
-    ) internal view returns (string[] memory ids) {
+    )
+        internal
+        view
+        returns (
+            string[] memory items_,
+            uint256 total_,
+            uint256 howMany_,
+            uint256 prev_,
+            uint256 next_
+        )
+    {
+        RegistryStorage storage registry = _registryStorage();
+        total_ = registry.domainKeys.length;
+        uint256 cursor;
+        (cursor, howMany_, prev_, next_) = _pagination(total_, page, pageSize);
+        items_ = new string[](howMany_);
+        for (uint256 i; i < howMany_; ) {
+            items_[i] = registry.domains[registry.domainKeys[cursor]].domainId;
+            unchecked {
+                ++i;
+                ++cursor;
+            }
+        }
+    }
+
+    function _getControllers(
+        string calldata domainId,
+        uint256 page,
+        uint256 pageSize
+    )
+        internal
+        view
+        returns (
+            bytes32[] memory items_,
+            uint256 total_,
+            uint256 howMany_,
+            uint256 prev_,
+            uint256 next_
+        )
+    {
+        bytes32[] memory active = _controllers(
+            domainId,
+            block.timestamp,
+            false
+        );
+        total_ = active.length;
+        uint256 cursor;
+        (cursor, howMany_, prev_, next_) = _pagination(total_, page, pageSize);
+        items_ = new bytes32[](howMany_);
+        for (uint256 i; i < howMany_; ++i) {
+            items_[i] = active[cursor + i];
+        }
+    }
+
+    function _pagination(
+        uint256 total_,
+        uint256 page,
+        uint256 pageSize
+    )
+        private
+        pure
+        returns (uint256 cursor, uint256 howMany_, uint256 prev_, uint256 next_)
+    {
         require(
             pageSize != 0 && pageSize <= _MAX_PAGE_SIZE,
             IDomainsRegistry.InvalidPageSize(pageSize)
         );
-        RegistryStorage storage registry = _registryStorage();
-        uint256 total = registry.domainKeys.length;
-        if (total == 0 || page > (total - 1) / pageSize) return new string[](0);
-        uint256 start = page * pageSize;
-        uint256 remaining = total - start;
-        ids = new string[](remaining < pageSize ? remaining : pageSize);
-        for (uint256 i; i < ids.length; ++i) {
-            ids[i] = registry.domains[registry.domainKeys[start + i]].domainId;
+        (cursor, howMany_, prev_, next_) = LibCommon.getPaginationParameters(
+            total_,
+            page,
+            pageSize
+        );
+        // LibCommon computes the cursor with unchecked multiplication.
+        if (total_ == 0 || page == 0 || page - 1 > (total_ - 1) / pageSize) {
+            howMany_ = 0;
         }
     }
 

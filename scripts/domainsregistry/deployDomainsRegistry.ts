@@ -339,7 +339,7 @@ export async function deployDomainsRegistry(
                 )
         }
     const registry = new Contract(proxy, artifact.abi, rpc)
-    await trace('proxy.getDomains(0, 1)', () => registry.getDomains(0, 1))
+    await trace('proxy.getDomains(1, 1)', () => registry.getDomains(1, 1))
     return {
         proxy,
         implementation,

@@ -54,15 +54,39 @@ abstract contract DomainsRegistry is IDomainsRegistry, DomainsRegistryInternal {
     function getDomains(
         uint256 page,
         uint256 pageSize
-    ) external view override returns (string[] memory) {
+    )
+        external
+        view
+        override
+        returns (
+            string[] memory items,
+            uint256 total,
+            uint256 howMany,
+            uint256 prev,
+            uint256 next
+        )
+    {
         return _getDomains(page, pageSize);
     }
 
     /// @inheritdoc IDomainsRegistry
     function getControllers(
-        string calldata domainId
-    ) external view override returns (bytes32[] memory) {
-        return _controllers(domainId, block.timestamp, false);
+        string calldata domainId,
+        uint256 page,
+        uint256 pageSize
+    )
+        external
+        view
+        override
+        returns (
+            bytes32[] memory items,
+            uint256 total,
+            uint256 howMany,
+            uint256 prev,
+            uint256 next
+        )
+    {
+        return _getControllers(domainId, page, pageSize);
     }
 
     /// @inheritdoc IDomainsRegistry

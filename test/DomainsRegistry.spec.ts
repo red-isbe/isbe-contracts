@@ -54,8 +54,16 @@ describe('DomainsRegistry', function () {
     it('starts empty and rejects future queries even for unknown identifiers', async function () {
         const { registry, reader } = await loadFixture(registryFixture)
         const view = registry.connect(reader)
-        expect(await view.getDomains(0, 100)).to.deep.equal([])
-        expect(await view.getControllers(DOMAIN)).to.deep.equal([])
+        expect(await view.getDomains(1, 100)).to.deep.equal([
+            [],
+            0n,
+            0n,
+            1n,
+            0n,
+        ])
+        expect((await view.getControllers(DOMAIN, 1, 100)).items).to.deep.equal(
+            []
+        )
         expect(await view.getControllersAt(DOMAIN, 0)).to.deep.equal([])
         expect(await view.isController(DOMAIN, DID)).to.equal(false)
         expect(await view.isControllerAt(DOMAIN, DID, 0)).to.equal(false)
@@ -88,9 +96,9 @@ describe('DomainsRegistry', function () {
         await expect(registry.removeController(DOMAIN, subject))
             .to.be.revertedWithCustomError(access, 'AccountHasNoRole')
             .withArgs(operator.address, ROLE)
-        expect(await unauthorized.getControllers(DOMAIN)).to.deep.equal([
-            subject,
-        ])
+        expect(
+            (await unauthorized.getControllers(DOMAIN, 1, 100)).items
+        ).to.deep.equal([subject])
     })
 
     it('blocks both writes while paused, preserves public reads and resumes writes', async function () {
@@ -105,7 +113,8 @@ describe('DomainsRegistry', function () {
             registry.removeController(DOMAIN, DID)
         ).to.be.revertedWithCustomError(registry, 'IsPaused')
         expect(
-            await registry.connect(reader).getControllers(DOMAIN)
+            (await registry.connect(reader).getControllers(DOMAIN, 1, 100))
+                .items
         ).to.deep.equal([DID])
         await factory.unpauseIsbe(proxy)
         await registry.removeController(DOMAIN, DID)
@@ -128,7 +137,13 @@ describe('DomainsRegistry', function () {
         await expect(registry.removeController(DOMAIN, DID))
             .to.be.revertedWithCustomError(registry, 'ControllerNotActive')
             .withArgs(DOMAIN, DID)
-        expect(await registry.getDomains(0, 10)).to.deep.equal([])
+        expect(await registry.getDomains(1, 10)).to.deep.equal([
+            [],
+            0n,
+            0n,
+            1n,
+            0n,
+        ])
         await registry.addController(DOMAIN, DID)
         await expect(registry.addController(DOMAIN, DID))
             .to.be.revertedWithCustomError(registry, 'ControllerAlreadyActive')
@@ -137,7 +152,9 @@ describe('DomainsRegistry', function () {
         await expect(registry.removeController(DOMAIN, DID))
             .to.be.revertedWithCustomError(registry, 'ControllerNotActive')
             .withArgs(DOMAIN, DID)
-        expect(await registry.getControllers(DOMAIN)).to.deep.equal([])
+        expect(
+            (await registry.getControllers(DOMAIN, 1, 100)).items
+        ).to.deep.equal([])
     })
 
     it('paginates original identifiers in order and includes domains with no active controller', async function () {
@@ -145,17 +162,72 @@ describe('DomainsRegistry', function () {
         const domains = [DOMAIN, DOMAIN.toLowerCase(), ' ' + DOMAIN + ' ']
         for (const domain of domains) await registry.addController(domain, DID)
         await registry.removeController(domains[0], DID)
-        expect(await registry.getDomains(0, 100)).to.deep.equal(domains)
-        expect(await registry.getDomains(0, 2)).to.deep.equal(
-            domains.slice(0, 2)
-        )
-        expect(await registry.getDomains(1, 2)).to.deep.equal(domains.slice(2))
-        for (const page of [2n, ethers.MaxUint256])
-            expect(await registry.getDomains(page, 2)).to.deep.equal([])
+        expect(await registry.getDomains(1, 100)).to.deep.equal([
+            domains,
+            3n,
+            3n,
+            1n,
+            1n,
+        ])
+        expect(await registry.getDomains(1, 2)).to.deep.equal([
+            domains.slice(0, 2),
+            3n,
+            2n,
+            1n,
+            2n,
+        ])
+        expect(await registry.getDomains(2, 2)).to.deep.equal([
+            domains.slice(2),
+            3n,
+            1n,
+            1n,
+            2n,
+        ])
+        for (const page of [3n, ethers.MaxUint256])
+            expect(await registry.getDomains(page, 2)).to.deep.equal([
+                [],
+                3n,
+                0n,
+                page - 1n,
+                2n,
+            ])
         for (const size of [0n, 101n, ethers.MaxUint256])
-            await expect(registry.getDomains(0, size))
+            await expect(registry.getDomains(1, size))
                 .to.be.revertedWithCustomError(registry, 'InvalidPageSize')
                 .withArgs(size)
+    })
+
+    it('paginates only active controllers in first-association order', async function () {
+        const { registry } = await loadFixture(registryFixture)
+        const second = ethers.id('second')
+        const third = ethers.id('third')
+        for (const did of [DID, second, third])
+            await registry.addController(DOMAIN, did)
+        await registry.removeController(DOMAIN, second)
+        expect(await registry.getControllers(DOMAIN, 1, 1)).to.deep.equal([
+            [DID],
+            2n,
+            1n,
+            1n,
+            2n,
+        ])
+        expect(await registry.getControllers(DOMAIN, 2, 1)).to.deep.equal([
+            [third],
+            2n,
+            1n,
+            1n,
+            2n,
+        ])
+        expect(await registry.getControllers(DOMAIN, 3, 1)).to.deep.equal([
+            [],
+            2n,
+            0n,
+            2n,
+            2n,
+        ])
+        await expect(
+            registry.getControllers(DOMAIN, 1, 0)
+        ).to.be.revertedWithCustomError(registry, 'InvalidPageSize')
     })
 
     it('retains independent half-open histories and first-association order across reactivation', async function () {
@@ -174,7 +246,9 @@ describe('DomainsRegistry', function () {
             .to.emit(registry, 'ControllerRemoved')
             .withArgs(DOMAIN, DID, end, operator.address)
         expect(await registry.isController('other', DID)).to.equal(true)
-        expect(await registry.getControllers(DOMAIN)).to.deep.equal([second])
+        expect(
+            (await registry.getControllers(DOMAIN, 1, 100)).items
+        ).to.deep.equal([second])
         await time.setNextBlockTimestamp(end + 10)
         await registry.addController(DOMAIN, DID)
         for (const [timestamp, expected] of [
@@ -192,13 +266,15 @@ describe('DomainsRegistry', function () {
                 await registry.isControllerAt(DOMAIN, DID, timestamp)
             ).to.equal(expected.some((id) => id === DID))
         }
-        expect(await registry.getControllers(DOMAIN)).to.deep.equal([
-            DID,
-            second,
-        ])
-        expect(await registry.getDomains(0, 100)).to.deep.equal([
-            DOMAIN,
-            'other',
+        expect(
+            (await registry.getControllers(DOMAIN, 1, 100)).items
+        ).to.deep.equal([DID, second])
+        expect(await registry.getDomains(1, 100)).to.deep.equal([
+            [DOMAIN, 'other'],
+            2n,
+            2n,
+            1n,
+            1n,
         ])
     })
 

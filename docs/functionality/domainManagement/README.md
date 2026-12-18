@@ -30,8 +30,8 @@ DID=$(node -e "console.log(require('ethers').id('did:example:Alice'))")
 registry() { npx hardhat "domainregistry:$1" --network "$NETWORK" --contract-address "$PROXY" "${@:2}"; }
 
 registry addController --domain-id "$DOMAIN" --did "$DID"
-registry getDomains --page 0 --page-size 20
-registry getControllers --domain-id "$DOMAIN"
+registry getDomains --page 1 --page-size 20
+registry getControllers --domain-id "$DOMAIN" --page 1 --page-size 20
 registry isController --domain-id "$DOMAIN" --did "$DID"
 
 # Use the Unix timestamp printed by addController, in seconds.
@@ -55,11 +55,11 @@ Closes the specified pair's open period at the current block timestamp. An unkno
 
 ### getDomains(uint256 page, uint256 pageSize) — view
 
-Returns a `string[]` of domain IDs in registration order, including domains with no active controller. Pages start at zero. A size outside 1–100 reverts with `InvalidPageSize(pageSize)`. A page beyond the last returns an empty array.
+Returns `(items, total, howMany, prev, next)`. The items are domain IDs in registration order, including domains with no active controller. Pages start at one. A size outside 1–100 reverts with `InvalidPageSize(pageSize)`. A page beyond the last returns an empty items array.
 
-### getControllers(string domainId) — view
+### getControllers(string domainId, uint256 page, uint256 pageSize) — view
 
-Returns the active DIDs for the supplied domain as a `bytes32[]`, in order of first association. An unknown domain or one with no active controllers returns an empty array. No input modifier or role is required.
+Returns `(items, total, howMany, prev, next)` for the active DIDs of the supplied domain, in first-association order. Pages start at one with a size from 1 to 100. An unknown domain or one with no active controllers has a total of zero.
 
 ### getControllersAt(string domainId, uint256 timestamp) — view
 
@@ -85,7 +85,7 @@ All five views are public and remain available while paused. Periods include the
 The internal storage functions have no external selectors or access modifiers. The public entry points apply caller and input checks.
 
 - `_addController(domainId, did)` and `_removeController(domainId, did)` write storage, return nothing and emit the corresponding event. They enforce the active/inactive preconditions described above.
-- `_getDomains(page, pageSize)` is a view returning the page of strings. It checks the page size before calculating the offset.
+- `_getDomains(page, pageSize)` is a view returning the domain IDs and pagination metadata. It checks the page size before calculating the offset.
 - `_controllers(domainId, timestamp, historical)` is a view returning matching bytes32 DIDs. It scans the domain's controller keys, checking current membership when the flag is false or membership at the supplied time when true.
 - `_active(controller)` is a view returning whether the controller storage record has an open final period. `_activeAt(controller, timestamp)` is a view returning historical membership by binary search over period start times. Both handle an empty history.
 - `_domain(domainId)` is a view returning the domain storage reference for the hashed ID. `_registryStorage()` is a private pure function returning a storage reference rooted at the registry's dedicated slot. Neither requires that a domain already exist.
@@ -103,7 +103,7 @@ The [deployment task](../../../tasks/domainsregistry/deployDomainsRegistry.ts) s
 1. `prepareRegistryPlan` validates addresses, determines the resolver key and configuration ID, and assigns the registry role to the operator. Supply `--operator ADDRESS` to choose a different operator. Optional `--rbac-roles` and `--rbac-members` accept equally sized JSON arrays of role IDs and corresponding nonempty member lists. Duplicate and reserved roles are rejected.
 2. `deployDomainsRegistry` checks account nonces and balance and inspects existing configuration and business versions. It compares an existing implementation's runtime bytecode with the compiled facet or deploys a missing implementation through the factory.
 3. It publishes the configuration if needed and deploys an initially active use-case proxy via the factory, or reuses the existing proxy for that configuration. Ambiguous proxy or configuration versions require inspection. A rerun verifies requested grants on a reused proxy.
-4. It verifies the proxy configuration and requested roles and calls `getDomains(0, 1)` through the proxy. The task prints the proxy and implementation addresses, versions, signer and operator. Use the proxy for registry operations.
+4. It verifies the proxy configuration and requested roles and calls `getDomains(1, 1)` through the proxy. The task prints the proxy and implementation addresses, versions, signer and operator. Use the proxy for registry operations.
 
 ## Management tasks and receipts
 

@@ -44,20 +44,50 @@ interface IDomainsRegistry {
     function removeController(string calldata domainId, bytes32 did) external;
 
     /// @notice List registered domains in registration order, including inactive domains.
-    /// @param page Zero-based page index.
+    /// @param page One-based page number.
     /// @param pageSize Number of domains per page, from 1 to 100.
-    /// @return Matching identifiers in registry order.
+    /// @return items Domain identifiers in registration order.
+    /// @return total Number of registered domains.
+    /// @return howMany Number of identifiers on this page.
+    /// @return prev Previous page number.
+    /// @return next Next page number.
     function getDomains(
         uint256 page,
         uint256 pageSize
-    ) external view returns (string[] memory);
+    )
+        external
+        view
+        returns (
+            string[] memory items,
+            uint256 total,
+            uint256 howMany,
+            uint256 prev,
+            uint256 next
+        );
 
     /// @notice List active DIDs in first-association order. Scans every DID ever associated with this domain.
     /// @param domainId Case-sensitive domain identifier.
-    /// @return Matching identifiers in registry order.
+    /// @param page One-based page number.
+    /// @param pageSize Number of controllers per page, from 1 to 100.
+    /// @return items Active DIDs in first-association order.
+    /// @return total Number of active controllers for this domain.
+    /// @return howMany Number of DIDs on this page.
+    /// @return prev Previous page number.
+    /// @return next Next page number.
     function getControllers(
-        string calldata domainId
-    ) external view returns (bytes32[] memory);
+        string calldata domainId,
+        uint256 page,
+        uint256 pageSize
+    )
+        external
+        view
+        returns (
+            bytes32[] memory items,
+            uint256 total,
+            uint256 howMany,
+            uint256 prev,
+            uint256 next
+        );
 
     /// @notice List DIDs active at the timestamp in first-association order.
     /// @dev DO NOT USE THIS FUNCTION INSIDE A TRANSACTION.
