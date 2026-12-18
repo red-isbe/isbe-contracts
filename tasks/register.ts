@@ -66,6 +66,10 @@ import './configMgmt/checkConfiguration'
 import './configMgmt/getConfig'
 import './configMgmt/setConfig'
 
+// Use case proxy (IsbeProxy) tasks
+import './isbeProxy/getIsbeProxyConfiguration'
+import './isbeProxy/setIsbeProxyConfiguration'
+
 // Proxy Factory tasks
 import './proxyFactory/deployUseCase'
 import './proxyFactory/deployUseCaseTo'

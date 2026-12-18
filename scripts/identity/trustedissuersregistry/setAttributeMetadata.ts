@@ -23,6 +23,7 @@ export async function setAttributeMetadata(
     revisionId: string,
     taoDid: string,
     attributeIdTao: string,
+    domain: string,
     diamond: string,
     signatureProvider: ISignatureProvider
 ): Promise<{
@@ -33,6 +34,7 @@ export async function setAttributeMetadata(
     attributeIdTao: string
     newRevisionId: string
     rootTaoDid: string
+    domain: string
 }> {
     console.log(
         `🔐 Using ${signatureProvider.getCurveType()} signature for setAttributeMetadata...`
@@ -46,6 +48,7 @@ export async function setAttributeMetadata(
             revisionId,
             taoDid,
             attributeIdTao,
+            domain,
             diamond,
             signatureProvider
         )
@@ -64,7 +67,8 @@ export async function setAttributeMetadata(
         issuerType,
         revisionId,
         taoDid,
-        attributeIdTao
+        attributeIdTao,
+        domain
     )
 
     console.log('⏳ Waiting for transaction to be mined...')
@@ -81,6 +85,7 @@ export async function setAttributeMetadata(
         attributeIdTao: attributeMetadataSetEvent.args.attributeIdTao,
         newRevisionId: attributeMetadataSetEvent.args.newRevisionId,
         rootTaoDid: attributeMetadataSetEvent.args.rootTaoDid,
+        domain: attributeMetadataSetEvent.args.domain,
     }
 }
 
@@ -94,6 +99,7 @@ async function setAttributeMetadataWithRawTransaction(
     revisionId: string,
     taoDid: string,
     attributeIdTao: string,
+    domain: string,
     diamond: string,
     signatureProvider: ISignatureProvider
 ): Promise<{
@@ -104,6 +110,7 @@ async function setAttributeMetadataWithRawTransaction(
     attributeIdTao: string
     newRevisionId: string
     rootTaoDid: string
+    domain: string
 }> {
     const { TrustedIssuersRegistryFacet__factory } =
         await import('../../../typechain-types')
@@ -114,7 +121,7 @@ async function setAttributeMetadataWithRawTransaction(
     // Encode the pause function call
     const functionData = trustedIssuersRegistryInterface.encodeFunctionData(
         'setAttributeMetadata',
-        [did, issuerType, revisionId, taoDid, attributeIdTao]
+        [did, issuerType, revisionId, taoDid, attributeIdTao, domain]
     )
 
     console.log('📡 Sending setAttributeMetadata raw transaction...')
@@ -125,7 +132,11 @@ async function setAttributeMetadataWithRawTransaction(
         txResponse = await signatureProvider.sendTransaction({
             to: diamond,
             data: functionData,
-            gasLimit: 200000n, // Reasonable gas limit for pause
+            gasLimit: await estimateGasLimit(
+                signatureProvider,
+                diamond,
+                functionData
+            ),
         })
 
         console.log(`   🔗 Transaction submitted: ${txResponse.hash}`)
@@ -176,5 +187,24 @@ async function setAttributeMetadataWithRawTransaction(
         attributeIdTao: attributeMetadataSetEvent.args.attributeIdTao,
         newRevisionId: attributeMetadataSetEvent.args.newRevisionId,
         rootTaoDid: attributeMetadataSetEvent.args.rootTaoDid,
+        domain: attributeMetadataSetEvent.args.domain,
     }
+}
+
+/**
+ * Gas limit for the raw transaction: the estimate plus a 20 % margin. A fixed cap
+ * falls short of setAttributeMetadata, whose cost depends on the accreditation chain.
+ */
+async function estimateGasLimit(
+    signatureProvider: ISignatureProvider,
+    to: string,
+    data: string
+): Promise<bigint> {
+    const { ethers } = await import('hardhat')
+    const estimate = await ethers.provider.estimateGas({
+        from: await signatureProvider.getAddress(),
+        to,
+        data,
+    })
+    return (estimate * 12n) / 10n
 }

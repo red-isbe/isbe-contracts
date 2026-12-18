@@ -72,8 +72,8 @@ export const ERC721_RESOLVER_KEYS: ResolverKeys = {
 export const UTILITY_RESOLVER_KEYS: ResolverKeys = {
     HASH_TIMESTAMP:
         '0xf4e751bf7e74c25f287942d8743e3d0fdfb08f29556e786178a50e2d69dc403a',
-    EVIDENCE_REGISTRY:
-        '0xb84a16ff9aa61d5a1a2bad20063e6d47a6aee28c520725df3ab67aeae341896e',
+    // Proof (formerly EvidenceRegistry): keccak256('isbe.contracts.evidence.registry.resolver.key')
+    PROOF: '0xb84a16ff9aa61d5a1a2bad20063e6d47a6aee28c520725df3ab67aeae341896e',
     OWNABLE:
         '0x32d893fe746ed6e72cf641731066f84e26611cdd03031f873957cb1a29071a5f',
 }

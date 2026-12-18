@@ -24,9 +24,10 @@ export const CONFIGURATION_IDS = {
         '0x00000000000000000000000000000000000000004449445F5245474953545259',
     HASH_TIMESTAMP:
         '0x56209af0faa47cd136c87cbd8b739b3beb4ac51cbba6ec828e2ae8421365929e',
+    // Proof use case (formerly EvidenceRegistry): the old preimage is kept on purpose so the
+    // deployed proxies stay on their configuration (ISBEMAIN-282, docs/adrs/ADR_014-Proof-Rename.md).
     // keccak256('isbe.contracts.configuration.evidence.registry')
-    EVIDENCE_REGISTRY:
-        '0xcee7d53a561de6a5a6ff563b9b446fbd1d645a36626446642f77ce9c754656d4',
+    PROOF: '0xcee7d53a561de6a5a6ff563b9b446fbd1d645a36626446642f77ce9c754656d4',
     CLIENT_FILTERING:
         '0x0000000000000000000000000000000000436C69656E7446696C746572696E67',
     ENS_REGISTRY:
@@ -99,7 +100,7 @@ export const ARTIFACT_PATHS = {
 
     // Utility facets
     HASH_TIMESTAMP: 'contracts/hashtimestamp/HashTimestampFacet.sol',
-    EVIDENCE_REGISTRY: 'contracts/evidenceregistry/EvidenceRegistryFacet.sol',
+    PROOF: 'contracts/proof/ProofFacet.sol',
     OWNABLE: 'contracts/access/ownable/Ownable2StepFacet.sol',
 
     // DID Registry facets
@@ -171,7 +172,7 @@ export const CONTRACT_NAMES = {
 
     // Utility facets
     HASH_TIMESTAMP: 'HashTimestampFacet',
-    EVIDENCE_REGISTRY: 'EvidenceRegistryFacet',
+    PROOF: 'ProofFacet',
     OWNABLE: 'Ownable2StepFacet',
 
     // DID Registry facets

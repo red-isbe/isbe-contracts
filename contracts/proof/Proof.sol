@@ -14,16 +14,13 @@ limitations under the License.
 ----------------------------------------------------------------------------------- */
 pragma solidity ^0.8.28;
 
-import {IEvidenceRegistry} from './IEvidenceRegistry.sol';
-import {EvidenceRegistryInternal} from './EvidenceRegistryInternal.sol';
+import {IProof} from './IProof.sol';
+import {ProofInternal} from './ProofInternal.sol';
 
-/// @title EvidenceRegistry
-/// @notice Evidence registry attributed to entity DIDs or authorised accounts
-///         (see IEvidenceRegistry)
-abstract contract EvidenceRegistry is
-    IEvidenceRegistry,
-    EvidenceRegistryInternal
-{
+/// @title Proof
+/// @notice Proof use case: evidence attributed to entity DIDs or authorised accounts
+///         (see IProof)
+abstract contract Proof is IProof, ProofInternal {
     function registerEvidence(
         bytes32 _serviceDid,
         bytes32 _hash,
@@ -130,6 +127,6 @@ abstract contract EvidenceRegistry is
     {
         uint256 interfacesLength = 1;
         interfaces_ = new bytes4[](interfacesLength);
-        interfaces_[--interfacesLength] = type(IEvidenceRegistry).interfaceId;
+        interfaces_[--interfacesLength] = type(IProof).interfaceId;
     }
 }

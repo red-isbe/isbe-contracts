@@ -75,7 +75,7 @@ describe('Access Control', function () {
         const notAfter = notBefore + 1000000000000 // Very large to never expire
 
         const publicKey = adminWallet.signingKey.publicKey
-        const proof = generateProof(adminWallet)
+        const proof = generateProof(adminWallet, result.didRegistry)
         const adminDid = proofToDid(proof)
         const vMethodId = ethers.id(`vmethod:${adminDid}`)
 
@@ -496,9 +496,9 @@ describe('Access Control', function () {
             const w2 = baseWallet.derivePath('101')
             const w3 = baseWallet.derivePath('102')
 
-            const p1 = generateProof(w1)
-            const p2 = generateProof(w2)
-            const p3 = generateProof(w3)
+            const p1 = generateProof(w1, result.didRegistry)
+            const p2 = generateProof(w2, result.didRegistry)
+            const p3 = generateProof(w3, result.didRegistry)
 
             const d1 = proofToDid(p1)
             const d2 = proofToDid(p2)

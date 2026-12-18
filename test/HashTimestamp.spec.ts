@@ -178,7 +178,7 @@ describe('Hash Timestamp', function () {
             const notAfter = notBefore + 1000000000000 // Very large to never expire
 
             const publicKey = wallet.signingKey.publicKey
-            const proof = generateProof(wallet)
+            const proof = generateProof(wallet, didRegistryWithSigner)
             const didId = proofToDid(proof)
             const vMethodId = ethers.id(`vmethod:${didId}`)
 

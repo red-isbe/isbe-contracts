@@ -60,6 +60,19 @@ interface IDidVerificationRelationship {
     error VerificationMethodIsRevoked(bytes32 did, bytes32 vMethodId);
 
     /**
+     * @notice Raised when declaring as capabilityInvocation a verification method whose
+     *         curve is not the network one
+     * @dev Only network-curve keys can sign transactions on the network, so only they can
+     *      act for the DID (ISBECORE-597, bug 3.1.5)
+     * @param did The decentralised identifier containing the verification method
+     * @param vMethodId The verification method identifier with another curve
+     */
+    error CapabilityInvocationMustUseNetworkCurve(
+        bytes32 did,
+        bytes32 vMethodId
+    );
+
+    /**
      * @notice Establishes a new verification relationship between a DID and verification method
      * @dev Creates a temporal link with specified validity period
      * @param did The decentralised identifier to establish the relationship for

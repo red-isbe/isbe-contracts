@@ -77,6 +77,9 @@ The index provides documentation for all Hardhat tasks organized by category:
     - `showDiamondFacets`: Display current diamond facet configuration
     - `getFacets`, `getFacetAddress`, `getFacetSelectors`: Diamond inspection
     - `diamondCut`: Advanced diamond cut operations
+- **isbeProxy**: Use case proxy configuration
+    - `getIsbeProxyConfiguration`: Show the configuration a use case proxy runs on (its own storage) next to the ProxyFactory index, which is only written at deployment
+    - `setIsbeProxyConfiguration`: Switch a use case proxy to another configuration version in place (IsbeCutFacet), after checking the network (chain id, genesis), the proxy's current configuration, the role holders and the selector→facet / ERC-165 diff against `--allowed-business-ids` and `--expected-facet`; verifies storage, routing, interfaces and roles after. `--dry-run` (with `--simulate-from`) sends nothing; never grants or revokes roles. See [`docs/deployments/Proof-Upgrade-Procedure.md`](../docs/deployments/Proof-Upgrade-Procedure.md)
 - **pause**: Contract pause/unpause operations
 - **proxyFactory**: Proxy factory deployment
 - **secp256r1**: Secp256r1 curve specific tasks

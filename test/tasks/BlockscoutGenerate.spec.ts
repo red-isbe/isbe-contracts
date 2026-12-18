@@ -559,10 +559,9 @@ describe('blockscout:generate (Standard JSON Input export)', function () {
     })
 
     describe('task against the real project artifacts', function () {
-        const FQN =
-            'contracts/evidenceregistry/EvidenceRegistryFacet.sol:EvidenceRegistryFacet'
+        const FQN = 'contracts/proof/ProofFacet.sol:ProofFacet'
 
-        it('blockscout:generate exports the build-info input of EvidenceRegistryFacet', async function () {
+        it('blockscout:generate exports the build-info input of ProofFacet', async function () {
             if (!(await hre.artifacts.artifactExists(FQN))) this.skip()
             const out = path.join(fx.root, 'erf.json')
             const r = await hre.run('blockscout:generate', {

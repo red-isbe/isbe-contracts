@@ -84,7 +84,7 @@ describe('Use Case DID Resolution via Factory', function () {
         const notAfter = notBefore + 1000000000000 // Very large to never expire
 
         const publicKey = w1.signingKey.publicKey
-        const proof = generateProof(w1)
+        const proof = generateProof(w1, didRegistryWithSigner)
         const d1 = proofToDid(proof)
         const vMethodId = ethers.id(`vmethod:${d1}`)
 

@@ -14,12 +14,13 @@ limitations under the License.
 ----------------------------------------------------------------------------------- */
 
 /**
- * LOCAL TEST NETWORKS ONLY (ISBECORE-285). Prepares the evidence registry on a network that was not deployed with deployAllClean:
- *   1. deploys the evidence registry business logic if missing or if the compiled facet changed,
+ * LOCAL TEST NETWORKS ONLY (ISBECORE-285). Prepares the Proof use case (evidence registry,
+ * formerly EvidenceRegistry) on a network that was not deployed with deployAllClean:
+ *   1. deploys the ProofFacet business logic if missing or if the compiled facet changed,
  *   2. registers a configuration pinned to that explicit business logic version when the
  *      latest one is not (never 0 = "latest", which would follow future versions silently),
  *   3. deploys the use case proxy (or reuses the one already on that version),
- *   4. optionally grants HASH_TIMESTAMP_ROLE, in this evidence registry proxy, to the accounts in
+ *   4. optionally grants HASH_TIMESTAMP_ROLE, in this Proof proxy, to the accounts in
  *      ROLE_ACCOUNTS: they register with registerEvidenceWithRole and need no DID. A role
  *      granted in the HashTimestamp (v1) proxy does not count here: roles are per proxy,
  *   5. optionally checks the gateway Service DID (active, controlled by ENTITY_DID) and
@@ -31,11 +32,14 @@ limitations under the License.
  *   ISBE_URL=http://127.0.0.1:8545 \
  *   [ENTITY_DID=did:isbe:uc-dev:z1... SERVICE_DID=did:isbe:svc:uc-dev:z1...:1 | 0x<bytes32>] \
  *   [ROLE_ACCOUNTS=0xabc...,0xdef...] [FACTORY=0x...15BE] [FUND_ETH=1] \
- *   npx hardhat run scripts/local/deployEvidenceRegistryForEntity.ts --network isbe
+ *   npx hardhat run scripts/local/deployProofForEntity.ts --network isbe
  */
 import { artifacts, ethers, network } from 'hardhat'
 import type { Contract } from 'ethers'
 
+// The Proof use case keeps the identifiers it had as EvidenceRegistry (ISBEMAIN-282):
+// keccak256('isbe.contracts.evidence.registry.resolver.key') and
+// keccak256('isbe.contracts.configuration.evidence.registry').
 const BUSINESS_ID =
     '0xb84a16ff9aa61d5a1a2bad20063e6d47a6aee28c520725df3ab67aeae341896e'
 const CONFIG_ID =
@@ -106,12 +110,8 @@ async function main() {
             throw new Error(`Deployer lacks ${name}`)
     }
 
-    const { bytecode } = await ethers.getContractFactory(
-        'EvidenceRegistryFacet'
-    )
-    const { deployedBytecode } = await artifacts.readArtifact(
-        'EvidenceRegistryFacet'
-    )
+    const { bytecode } = await ethers.getContractFactory('ProofFacet')
+    const { deployedBytecode } = await artifacts.readArtifact('ProofFacet')
     const versions: string[] =
         await factory.getBusinessLogicVersions(BUSINESS_ID)
     const latestLogic = versions.at(-1)
@@ -119,7 +119,7 @@ async function main() {
         latestLogic === undefined ||
         (await ethers.provider.getCode(latestLogic)) !== deployedBytecode
     ) {
-        console.log('Deploying EvidenceRegistryFacet business logic...')
+        console.log('Deploying ProofFacet business logic...')
         await (await factory.deploy(BUSINESS_ID, bytecode)).wait()
     }
 
@@ -166,7 +166,8 @@ async function main() {
         console.log(`SERVICE_DID=${serviceDid} (gateway ${gateway})`)
     }
 
-    console.log('\n=== Evidence registry ready ===')
+    console.log('\n=== Proof use case ready ===')
+    // ISBE Proof and the verifier still read the proxy from EVIDENCE_CONTRACT_ADDRESS.
     console.log(`EVIDENCE_CONTRACT_ADDRESS=${proxy}`)
     console.log(`configuration version ${version}`)
     for (const account of roleAccounts) {
@@ -194,7 +195,7 @@ async function ensureConfiguration(
             return latest
     }
 
-    console.log('Registering the evidence registry configuration...')
+    console.log('Registering the Proof configuration...')
     const receipt = await (
         await factory.setConfiguration(CONFIG_ID, [
             { businessId: BUSINESS_ID, version: businessVersion },
