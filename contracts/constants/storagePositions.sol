@@ -197,4 +197,7 @@ bytes32 constant _NONCES_STORAGE_POSITION = 0xce3bf22e0316902ae04f14a7f91ba9c636
 // keccak256('isbe.contracts.service.did.registry.storage');
 bytes32 constant _SERVICE_DID_REGISTRY_STORAGE_POSITION = 0x7caa54a54901b11933448b340f01805232da273262db5e6eab8d62342d73a5c0;
 
+// keccak256('isbe.contracts.domains.registry.storage');
+bytes32 constant _DOMAINS_REGISTRY_STORAGE_POSITION = 0xac73aa2c3b92c9de4e00b57876eb648a1d3047747763640ec51ffcdecd406345;
+
 // solhint-enable max-line-length

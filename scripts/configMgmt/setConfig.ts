@@ -55,10 +55,12 @@ export async function setConfig(
         }
     )
 
+    console.log(`factory.setConfiguration submitted: ${tx.hash}`)
     const setConfigEvent = await getEvent(
         'ConfigurationSet',
         tx,
-        configManagement
+        configManagement,
+        60000
     )
 
     const { configurationId, businessData, version } = setConfigEvent.args

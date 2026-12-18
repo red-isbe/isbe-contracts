@@ -78,8 +78,11 @@ export async function deployUseCaseWithSignatureProvider(
         ]),
         gasLimit: DEFAULT_TX_GAS_LIMIT,
     })
+    console.log(`factory.deployUseCase submitted: ${tx.hash}`)
     const receipt = await signatureProvider.waitForTransaction(tx.hash)
-    if (!receipt || receipt.status !== 1) {
+    if (!receipt)
+        throw new Error(`No receipt for ${tx.hash}; inclusion is unconfirmed.`)
+    if (receipt.status !== 1) {
         throw new Error(`Failed to deploy use case: tx ${tx.hash} reverted`)
     }
 
@@ -137,10 +140,12 @@ export async function deployUseCase(
             initData
         )
 
+        console.log(`factory.deployUseCase submitted: ${tx.hash}`)
         const deployedEvent = await getEvent(
             'UseCaseDeployed',
             tx,
-            proxyFactory
+            proxyFactory,
+            60000
         )
 
         const { configurationId, version, rbacs, proxy } = deployedEvent.args
