@@ -461,5 +461,106 @@ describe('ConfigurationManagement', function () {
                     .withArgs(RANDOM_HASH_FOR_CONFIGURATION_ID, 3)
             })
         })
+
+        describe('Facet version routing', () => {
+            const PINNED_CONFIGURATION_ID = ethers.id('PINNED_FACET_VERSION')
+
+            async function publishHashTimestamp(): Promise<string> {
+                const facetFactory =
+                    await ethers.getContractFactory('HashTimestampFacet')
+                await (
+                    await isbeFactory
+                        .connect(admin)
+                        .deploy(
+                            HASH_TIMESTAMP_RESOLVER_KEY,
+                            facetFactory.bytecode
+                        )
+                ).wait()
+                const versions = await isbeFactory.getBusinessLogicVersions(
+                    HASH_TIMESTAMP_RESOLVER_KEY
+                )
+                return versions[versions.length - 1]
+            }
+
+            async function firstSelectorOf(facet: string): Promise<string> {
+                const introspection = (await ethers.getContractAt(
+                    'IEIP2535Introspection',
+                    facet
+                )) as IEIP2535Introspection
+                return (await introspection.selectorsIntrospection())[0]
+            }
+
+            it('GIVEN a facet published in v1 and v2 WHEN a configuration asks for v1 THEN its selectors route to v1', async () => {
+                const v1 = await isbeFactory.getBusinessLogicAddress(
+                    HASH_TIMESTAMP_RESOLVER_KEY,
+                    1
+                )
+                const v2 = await publishHashTimestamp()
+                expect(v2).to.not.equal(v1)
+
+                await isbeFactory
+                    .connect(admin)
+                    .setConfiguration(PINNED_CONFIGURATION_ID, [
+                        { businessId: HASH_TIMESTAMP_RESOLVER_KEY, version: 1 },
+                    ])
+
+                const selector = await firstSelectorOf(v1)
+                expect(
+                    await isbeFactory.facetAddress(
+                        PINNED_CONFIGURATION_ID,
+                        1,
+                        selector
+                    )
+                ).to.equal(v1)
+                const facetAddresses = await isbeFactory.facetAddresses(
+                    PINNED_CONFIGURATION_ID,
+                    1
+                )
+                expect(facetAddresses).to.include(v1)
+                expect(facetAddresses).to.not.include(v2)
+            })
+
+            it('GIVEN a facet published in v1 and v2 WHEN a configuration asks for version 0 THEN its selectors route to the latest version', async () => {
+                const v2 = await publishHashTimestamp()
+
+                await isbeFactory
+                    .connect(admin)
+                    .setConfiguration(PINNED_CONFIGURATION_ID, [
+                        { businessId: HASH_TIMESTAMP_RESOLVER_KEY, version: 0 },
+                    ])
+
+                expect(
+                    await isbeFactory.facetAddress(
+                        PINNED_CONFIGURATION_ID,
+                        1,
+                        await firstSelectorOf(v2)
+                    )
+                ).to.equal(v2)
+            })
+
+            it('GIVEN a configuration pinned to v1 WHEN a new facet version is published THEN its selectors still route to v1', async () => {
+                const v1 = await isbeFactory.getBusinessLogicAddress(
+                    HASH_TIMESTAMP_RESOLVER_KEY,
+                    1
+                )
+                await publishHashTimestamp()
+                await isbeFactory
+                    .connect(admin)
+                    .setConfiguration(PINNED_CONFIGURATION_ID, [
+                        { businessId: HASH_TIMESTAMP_RESOLVER_KEY, version: 1 },
+                    ])
+
+                const v3 = await publishHashTimestamp()
+                expect(v3).to.not.equal(v1)
+
+                expect(
+                    await isbeFactory.facetAddress(
+                        PINNED_CONFIGURATION_ID,
+                        1,
+                        await firstSelectorOf(v1)
+                    )
+                ).to.equal(v1)
+            })
+        })
     })
 })

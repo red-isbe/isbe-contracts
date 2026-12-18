@@ -366,7 +366,7 @@ abstract contract ConfigurationManagementInternal is
             businessData_[index] = _businessIds[index];
             businessAddresses_[index] = _getBusinessLogicAddress(
                 _businessIds[index].businessId,
-                0
+                _businessIds[index].version
             );
             unchecked {
                 ++index;
