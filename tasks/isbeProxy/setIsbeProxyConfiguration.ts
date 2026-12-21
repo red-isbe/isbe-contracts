@@ -99,7 +99,10 @@ task(
         [],
         types.json
     )
-    .addFlag('allowInit', 'Allow init calls (they delegatecall into the proxy)')
+    .addFlag(
+        'allowInit',
+        'Allow init calls (they delegatecall into the proxy; each must be a facet of the target configuration)'
+    )
     .addFlag('dryRun', 'Run every check and the simulation; send nothing')
     .addOptionalParam(
         'simulateFrom',
