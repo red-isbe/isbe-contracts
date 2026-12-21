@@ -217,8 +217,23 @@ export async function predictSmartAccountAddress(
         OwnableBase__factory,
         SmartAccountFacet__factory,
         IAccessControlEoa__factory,
+        IAccessControlDid__factory,
         ISBEPauseFacet__factory,
     } = await import('../../../typechain-types')
+
+    // The factory also initialises DID access control (with no roles) by default
+    const accessControlDidInterface =
+        IAccessControlDid__factory.createInterface()
+    const isbeFactory = await ethers.getContractAt(
+        'IIsbeFactory',
+        addresses.isbeFactoryAddress
+    )
+    const accessControlDidFacetAddress = await isbeFactory.facetAddress(
+        CONFIGURATION_ID_ACCOUNT_ABSTRACTION_SMART_ACCOUNT,
+        VERSION,
+        accessControlDidInterface.getFunction('initializeDidAccessControl')
+            .selector
+    )
 
     const args = {
         configurationManagement: addresses.isbeFactoryAddress,
@@ -229,6 +244,7 @@ export async function predictSmartAccountAddress(
             addresses.smartAccountFacetAddress,
             addresses.pauseFacetAddress,
             addresses.accessControlFacetAddress,
+            accessControlDidFacetAddress,
         ],
         data: [
             OwnableBase__factory.createInterface().encodeFunctionData(
@@ -261,6 +277,10 @@ export async function predictSmartAccountAddress(
                         },
                     ],
                 ]
+            ),
+            accessControlDidInterface.encodeFunctionData(
+                'initializeDidAccessControl',
+                [[]]
             ),
         ],
     }

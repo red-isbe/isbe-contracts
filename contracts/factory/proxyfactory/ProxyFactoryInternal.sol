@@ -22,6 +22,9 @@ import {
     _PROXY_FACTORY_STORAGE_POSITION
 } from '../../constants/storagePositions.sol';
 import {IAccessControlEoa} from '../../access/accessControl/IAccessControl.sol';
+import {
+    IAccessControlDid
+} from '../../access/accessControl/IAccessControlDid.sol';
 import {IPause} from '../../pause/IPause.sol';
 import {IProxyFactory} from './IProxyFactory.sol';
 import {
@@ -38,6 +41,7 @@ import {
 } from '../configurationmanagement/ConfigurationManagementInternal.sol';
 import {
     _ACCESS_CONTROL_RESOLVER_KEY,
+    _ACCESS_CONTROL_DID_RESOLVER_KEY,
     _PAUSE_RESOLVER_KEY
 } from '../../constants/resolverKeys.sol';
 
@@ -126,13 +130,22 @@ abstract contract ProxyFactoryInternal is ConfigurationManagementInternal {
         IAccessControlEoa.Rbac[] memory _rbacs,
         bool _initPause
     ) internal view returns (IsbeProxy.IsbeProxyArgs memory args_) {
+        // DID access control is initialised by default (with no roles) so that
+        // nobody can call initializeDidAccessControl on the proxy later. It is
+        // skipped when the deployer already initialises it in _initBusinessIds.
+        bool initDidAccessControl = !_containsBusinessId(
+            _initBusinessIds,
+            _ACCESS_CONTROL_DID_RESOLVER_KEY
+        );
         bytes[] memory initData_ = _addDefaultInitData(
             _initData,
             _rbacs,
-            _initPause
+            _initPause,
+            initDidAccessControl
         );
         bytes32[] memory initBusinessIds_ = _addDefaultBusinessIds(
-            _initBusinessIds
+            _initBusinessIds,
+            initDidAccessControl
         );
 
         uint256 length = initBusinessIds_.length;
@@ -259,11 +272,14 @@ abstract contract ProxyFactoryInternal is ConfigurationManagementInternal {
     function _addDefaultInitData(
         bytes[] memory _initData,
         IAccessControlEoa.Rbac[] memory _rbacs,
-        bool _initPause
+        bool _initPause,
+        bool _initDidAccessControl
     ) private view returns (bytes[] memory initData_) {
         uint256 initialLength = _initData.length;
         unchecked {
-            initData_ = new bytes[](initialLength + 2);
+            initData_ = new bytes[](
+                initialLength + (_initDidAccessControl ? 3 : 2)
+            );
         }
         for (uint256 index; index < initialLength; ) {
             initData_[index] = _initData[index];
@@ -279,6 +295,12 @@ abstract contract ProxyFactoryInternal is ConfigurationManagementInternal {
             IAccessControlEoa.initializeAccessControl.selector,
             _adaptRbacWithIsbeRoles(_rbacs)
         );
+        if (_initDidAccessControl) {
+            initData_[initialLength + 2] = abi.encodeWithSelector(
+                IAccessControlDid.initializeDidAccessControl.selector,
+                new IAccessControlDid.RbacDid[](0)
+            );
+        }
     }
 
     function _adaptRbacWithIsbeRoles(
@@ -293,11 +315,14 @@ abstract contract ProxyFactoryInternal is ConfigurationManagementInternal {
     }
 
     function _addDefaultBusinessIds(
-        bytes32[] memory _initBusinessIds
+        bytes32[] memory _initBusinessIds,
+        bool _initDidAccessControl
     ) private pure returns (bytes32[] memory initBusinessId_) {
         uint256 length = _initBusinessIds.length;
         unchecked {
-            initBusinessId_ = new bytes32[](length + 2);
+            initBusinessId_ = new bytes32[](
+                length + (_initDidAccessControl ? 3 : 2)
+            );
         }
         for (uint256 index; index < length; ) {
             initBusinessId_[index] = _initBusinessIds[index];
@@ -308,6 +333,23 @@ abstract contract ProxyFactoryInternal is ConfigurationManagementInternal {
 
         initBusinessId_[length] = _PAUSE_RESOLVER_KEY;
         initBusinessId_[length + 1] = _ACCESS_CONTROL_RESOLVER_KEY;
+        if (_initDidAccessControl) {
+            initBusinessId_[length + 2] = _ACCESS_CONTROL_DID_RESOLVER_KEY;
+        }
+    }
+
+    function _containsBusinessId(
+        bytes32[] memory _businessIds,
+        bytes32 _businessId
+    ) private pure returns (bool) {
+        uint256 length = _businessIds.length;
+        for (uint256 index; index < length; ) {
+            if (_businessIds[index] == _businessId) return true;
+            unchecked {
+                ++index;
+            }
+        }
+        return false;
     }
 
     function _validateRolesThatCantBeInitializedByUser(
