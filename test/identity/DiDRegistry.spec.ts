@@ -1353,12 +1353,13 @@ describe('DiDRegistry', function () {
                     .withArgs(wallet.address)
             })
 
-            it('GIVEN a public key already bound to a DID WHEN inserting a second DID with a malleated copy of its proof THEN it fails with PublicKeyAlreadyInUse', async () => {
+            it('GIVEN a public key already bound to a DID WHEN inserting a second DID with a malleated copy of its proof THEN it fails with InvalidSignature', async () => {
                 const proof = generateProof(wallet, diamond, chainId)
                 await insertFirst(proof)
 
-                // (r, n - s, flipped v) is also a valid signature of the same key and
-                // gives a different DID, so the key check is what stops a second DID.
+                // (r, n - s, flipped v) would also be a valid ECDSA signature of the same key
+                // and give a different DID. Signature recovery rejects high-s values, so the
+                // malleated copy is refused before the public key check.
                 const sig = ethers.Signature.from(proof)
                 const malleated = ethers.concat([
                     sig.r,
@@ -1382,9 +1383,9 @@ describe('DiDRegistry', function () {
                 )
                     .to.be.revertedWithCustomError(
                         didDocumentDetailedFacet,
-                        'PublicKeyAlreadyInUse'
+                        'InvalidSignature'
                     )
-                    .withArgs(publicKey65)
+                    .withArgs(wallet.address)
             })
         })
 

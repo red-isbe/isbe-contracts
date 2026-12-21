@@ -759,7 +759,7 @@ describe('TimeStampingRegistry', function () {
         })
 
         describe('successful operations', function () {
-            it('GIVEN valid signed data WHEN calling stampWithSignature THEN should handle signature validation', async function () {
+            it('GIVEN valid signed data WHEN calling stampWithSignature after its deadline THEN should revert with ExpiredDeadline', async function () {
                 const originalHash = ethers.keccak256(
                     ethers.toUtf8Bytes('test2')
                 )
@@ -796,9 +796,16 @@ describe('TimeStampingRegistry', function () {
                     signedTsrData.deadline + 1
                 )
 
-                await timeStampingRegistry
-                    .connect(admin)
-                    .stampWithSignature(signedTsrData, signature)
+                await expect(
+                    timeStampingRegistry
+                        .connect(admin)
+                        .stampWithSignature(signedTsrData, signature)
+                )
+                    .to.be.revertedWithCustomError(
+                        timeStampingRegistry,
+                        'ExpiredDeadline'
+                    )
+                    .withArgs(signedTsrData.deadline)
             })
 
             it('GIVEN properly signed TSR data WHEN calling stampWithSignature THEN should successfully stamp and emit event', async function () {
