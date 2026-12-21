@@ -4497,10 +4497,10 @@ describe('DiDRegistry', function () {
             })
 
             it('FIXED: Should fail when revoking the last remaining controller', async () => {
-                // GIVEN: Create additional controller and remove original
-                const [controller] = await addMultipleControllers(did, 1)
-
-                // Remove the original controller (DID as its own controller)
+                // GIVEN: Add a controller DID whose key is held by `other`, then
+                // remove the original controller (DID as its own controller)
+                const { did: controller } = await insertSignerDocument(1)
+                await didRegistry.addController(did, controller)
                 await didRegistry.revokeController(did, did)
 
                 // Verify we have only one controller left
@@ -4509,8 +4509,15 @@ describe('DiDRegistry', function () {
                     { controller: did, shouldExist: false },
                 ])
 
-                // WHEN/THEN: Try to revoke the last remaining controller should fail
-                await expectRevocationToFail(did, controller)
+                // WHEN/THEN: the remaining controller cannot revoke itself
+                await expect(
+                    didRegistry.connect(other).revokeController(did, controller)
+                )
+                    .to.be.revertedWithCustomError(
+                        didControllerFacet,
+                        'CannotLeaveDidWithoutControllers'
+                    )
+                    .withArgs(did, controller)
 
                 // THEN: Verify DID still have the controller
                 await expectControllerState(did, 1, [
@@ -4614,6 +4621,40 @@ describe('DiDRegistry', function () {
                 // THEN: Controller should be removed
                 await expectControllerState(did, 1, [
                     { controller, shouldExist: false },
+                    { controller: did, shouldExist: true },
+                ])
+            })
+
+            it('Should reject revocation by an account that does not control the DID', async () => {
+                // GIVEN: a DID with two controllers
+                const [controller] = await addMultipleControllers(did, 1)
+                expect(await getControllerCount(did)).to.equal(2)
+                const signers = await ethers.getSigners()
+                const outsider = signers[signers.length - 1]
+
+                // WHEN / THEN: an account with no DID and no role cannot revoke any of them
+                await expect(
+                    didRegistry.connect(outsider).revokeController(did, did)
+                )
+                    .to.be.revertedWithCustomError(
+                        didRegistry,
+                        'ControllerNotAuthorized'
+                    )
+                    .withArgs(did, outsider.address)
+                await expect(
+                    didRegistry
+                        .connect(outsider)
+                        .revokeController(did, controller)
+                )
+                    .to.be.revertedWithCustomError(
+                        didRegistry,
+                        'ControllerNotAuthorized'
+                    )
+                    .withArgs(did, outsider.address)
+
+                // AND: both controllers are kept
+                await expectControllerState(did, 2, [
+                    { controller, shouldExist: true },
                     { controller: did, shouldExist: true },
                 ])
             })
