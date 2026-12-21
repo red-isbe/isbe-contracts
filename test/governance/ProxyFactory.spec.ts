@@ -17,6 +17,7 @@ import { Signer } from 'ethers'
 import { deployGovernance } from '../fixtures/governance'
 import { loadFixture } from '@nomicfoundation/hardhat-network-helpers'
 import {
+    ACCESS_CONTROL_DID_RESOLVER_KEY,
     ASSET_EVENT_TRACKER_RESOLVER_KEY,
     CONFIGURATION_ID_PROXY_TESTS,
     CONFIGURATION_MANAGER_ROLE,
@@ -783,14 +784,31 @@ describe('ProxyFactory', function () {
 
                 const deployer = await isbeFactory.getAddress()
 
-                const { ISBEPauseFacet__factory, IAccessControlEoa__factory } =
-                    await import('../../typechain-types')
+                const {
+                    ISBEPauseFacet__factory,
+                    IAccessControlEoa__factory,
+                    IAccessControlDid__factory,
+                } = await import('../../typechain-types')
+                const accessControlDidInterface =
+                    IAccessControlDid__factory.createInterface()
+                const accessControlDidFacetAddress =
+                    await isbeFactory.facetAddress(
+                        RANDOM_HASH_FOR_CONFIGURATION_ID,
+                        _VERSION,
+                        accessControlDidInterface.getFunction(
+                            'initializeDidAccessControl'
+                        ).selector
+                    )
 
                 const args = {
                     configurationManagement: deployer,
                     configurationId: RANDOM_HASH_FOR_CONFIGURATION_ID,
                     version: _VERSION,
-                    init: [pauseFacetAddress, accessControlFacetAddress],
+                    init: [
+                        pauseFacetAddress,
+                        accessControlFacetAddress,
+                        accessControlDidFacetAddress,
+                    ],
                     data: [
                         ISBEPauseFacet__factory.createInterface().encodeFunctionData(
                             'initializePause',
@@ -819,6 +837,10 @@ describe('ProxyFactory', function () {
                                 ],
                             ]
                         ),
+                        accessControlDidInterface.encodeFunctionData(
+                            'initializeDidAccessControl',
+                            [[]]
+                        ),
                     ],
                 }
 
@@ -846,6 +868,101 @@ describe('ProxyFactory', function () {
                 )
 
                 expect(proxyAddress).to.equal(predictedAddress)
+            })
+        })
+
+        describe('DID access control initialisation', () => {
+            async function deployHashTimestampUseCase(
+                initBusinessIds: string[],
+                initData: string[]
+            ): Promise<string> {
+                await isbeFactory
+                    .connect(admin)
+                    .setConfiguration(RANDOM_HASH_FOR_CONFIGURATION_ID, [
+                        {
+                            businessId: HASH_TIMESTAMP_RESOLVER_KEY,
+                            version: 1,
+                        },
+                    ])
+                const receipt = await (
+                    await isbeFactory
+                        .connect(admin)
+                        .deployUseCase(
+                            RANDOM_HASH_FOR_CONFIGURATION_ID,
+                            1,
+                            [],
+                            false,
+                            initBusinessIds,
+                            initData
+                        )
+                ).wait()
+                const event = receipt!.logs.find(
+                    (l) =>
+                        l.topics[0] ==
+                        isbeFactory.interface.getEvent('UseCaseDeployed')
+                            .topicHash
+                ) as EventLog
+                return event.args.proxy
+            }
+
+            it('GIVEN a use case deployed without DID access control initialisation WHEN anyone calls initializeDidAccessControl THEN it fails', async () => {
+                const proxy = await deployHashTimestampUseCase([], [])
+                const accessControlDid = await ethers.getContractAt(
+                    'AccessControlDidFacet',
+                    proxy
+                )
+
+                await expect(
+                    accessControlDid
+                        .connect(nonAdmin)
+                        .initializeDidAccessControl([
+                            {
+                                role: DEFAULT_ADMIN_ROLE,
+                                dids: [ethers.ZeroHash],
+                            },
+                        ])
+                ).to.be.revertedWithCustomError(
+                    accessControlDid,
+                    'ContractIsAlreadyInitialized'
+                )
+                expect(
+                    await accessControlDid.hasRoleForDid(
+                        DEFAULT_ADMIN_ROLE,
+                        ethers.ZeroHash
+                    )
+                ).to.be.false
+            })
+
+            it('GIVEN a use case deployed with its own DID access control initialisation WHEN deployed THEN its DID roles are granted', async () => {
+                const ROLE =
+                    '0x1234567890123456789012345678901234567890123456789012345678901234'
+                const DID = ethers.id('a did with the role')
+                const { IAccessControlDid__factory } =
+                    await import('../../typechain-types')
+                const proxy = await deployHashTimestampUseCase(
+                    [ACCESS_CONTROL_DID_RESOLVER_KEY],
+                    [
+                        IAccessControlDid__factory.createInterface().encodeFunctionData(
+                            'initializeDidAccessControl',
+                            [[{ role: ROLE, dids: [DID] }]]
+                        ),
+                    ]
+                )
+                const accessControlDid = await ethers.getContractAt(
+                    'AccessControlDidFacet',
+                    proxy
+                )
+
+                expect(await accessControlDid.hasRoleForDid(ROLE, DID)).to.be
+                    .true
+                await expect(
+                    accessControlDid
+                        .connect(nonAdmin)
+                        .initializeDidAccessControl([])
+                ).to.be.revertedWithCustomError(
+                    accessControlDid,
+                    'ContractIsAlreadyInitialized'
+                )
             })
         })
 
