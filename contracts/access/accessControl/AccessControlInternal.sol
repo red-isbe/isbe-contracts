@@ -150,6 +150,7 @@ abstract contract AccessControlInternal is ISBEContext, IsbeFactoryInternal {
     }
 
     function _grantDidRole(bytes32 _role, bytes32 _did) internal virtual {
+        _checkBytes32IsNotZero(_did);
         if (_hasDidRole(_role, _did)) return;
 
         // slither-disable-next-line unused-return
@@ -175,9 +176,9 @@ abstract contract AccessControlInternal is ISBEContext, IsbeFactoryInternal {
         bytes32 _role,
         address _account
     ) internal view virtual returns (bool) {
-        return
-            _hasEoaRole(_role, _account) ||
-            _hasDidRole(_role, _resolveDidOf(_account));
+        if (_hasEoaRole(_role, _account)) return true;
+        bytes32 did = _resolveDidOf(_account);
+        return did != bytes32(0) && _hasDidRole(_role, did);
     }
 
     function _hasEoaRole(
