@@ -53,6 +53,7 @@ abstract contract DidController is DidControllerInternal, IDidController {
         bytes32IsNotZero(controller)
         onlyDidExists(did)
         onlyDidExists(controller)
+        onlyControllerOrAuth(did)
         onlyController(did, controller)
         onlyNotLastController(did, controller)
         returns (bool success)
