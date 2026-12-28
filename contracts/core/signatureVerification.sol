@@ -24,6 +24,7 @@ import {
     _DOMAIN_TYPE_HASH,
     _SALT
 } from '../constants/values.sol';
+import {ECDSA} from '@openzeppelin/contracts/utils/cryptography/ECDSA.sol';
 
 /**
  * @notice Thrown when a signature does not match the expected signer
@@ -346,7 +347,7 @@ function _checkSignature(
 
 /**
  * @notice Recovers the signer from a signature and verifies it against the expected address
- * @dev Computes the domain separator and prefixed hash, then recovers the signer using ecrecover
+ * @dev Computes the domain separator and prefixed hash, then recovers the signer with ECDSA.tryRecover
  * @param _signer The expected signer address
  * @param _functionHash The hash of the function-specific data
  * @param _signature The signature to verify
@@ -374,22 +375,30 @@ function _verifySignature(
     bytes32 prefixedHash = keccak256(
         abi.encodePacked(_SALT, domainHash, _functionHash)
     );
-    return (_recoverSigner(prefixedHash, _signature) == _signer);
+    address recovered = _recoverSigner(prefixedHash, _signature);
+    return recovered != address(0) && recovered == _signer;
 }
 
 /**
  * @notice Recovers the signer's address from a prefixed hash and signature
- * @dev Uses ecrecover to extract the signer's address
+ * @dev Uses OpenZeppelin's ECDSA.tryRecover, which rejects malleable (high-s)
+ *      signatures and invalid `v` values. Returns address(0) when the signature is invalid.
  * @param _prefixedHash The prefixed hash of the message
  * @param _signature The signature to recover the signer from
- * @return The recovered signer's address
+ * @return The recovered signer's address, or address(0) if the signature is invalid
  */
 function _recoverSigner(
     bytes32 _prefixedHash,
     bytes memory _signature
 ) pure returns (address) {
     (bytes32 r, bytes32 s, uint8 v) = _splitSignature(_signature);
-    return ecrecover(_prefixedHash, v, r, s);
+    (address recovered, ECDSA.RecoverError error) = ECDSA.tryRecover(
+        _prefixedHash,
+        v,
+        r,
+        s
+    );
+    return error == ECDSA.RecoverError.NoError ? recovered : address(0);
 }
 
 /**

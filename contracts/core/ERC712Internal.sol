@@ -19,6 +19,7 @@ import {
     _checkNonceAndDeadline
 } from './signatureVerification.sol';
 import {_NONCES_STORAGE_POSITION} from '../constants/storagePositions.sol';
+import {ISBEContext} from '../utils/ISBEContext.sol';
 
 /**
  * @title ERC712 Internal
@@ -26,7 +27,7 @@ import {_NONCES_STORAGE_POSITION} from '../constants/storagePositions.sol';
  * @dev This abstract contract enables secure transaction validation with nonce and signature checks
  * @author OpenZeppelin
  */
-abstract contract ERC712Internal {
+abstract contract ERC712Internal is ISBEContext {
     /**
      * @notice Stores nonces for each sender address
      * @dev Used to prevent replay attacks by ensuring each transaction is unique
@@ -36,7 +37,8 @@ abstract contract ERC712Internal {
     }
     /**
      * @notice Validates a signed transaction and updates the sender's nonce
-     * @dev Performs nonce and deadline checks, verifies signature, and increments nonce
+     * @dev Performs nonce and deadline checks, verifies signature, and increments nonce.
+     *      The deadline is compared with the current block timestamp (`_blockTimestamp()`).
      * @param _sender Address of the transaction sender
      * @param _expirationTimestamp Deadline timestamp for the transaction
      * @param _nonce Transaction nonce to prevent replay attacks
@@ -61,7 +63,7 @@ abstract contract ERC712Internal {
             _sender,
             _noncesStorage().nonces[_sender],
             _expirationTimestamp,
-            _chainId
+            _blockTimestamp()
         );
         _checkSignature(
             _sender,

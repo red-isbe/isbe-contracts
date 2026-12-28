@@ -37,7 +37,7 @@ import {
     PAUSER_ROLE,
 } from '../utils/constants'
 import { deployGovernance } from './fixtures/governance'
-import { loadFixture } from '@nomicfoundation/hardhat-network-helpers'
+import { loadFixture, time } from '@nomicfoundation/hardhat-network-helpers'
 import { EllipticType } from './types/identity'
 import { config } from 'hardhat'
 import { generateProof, proofToDid } from './support'
@@ -2870,6 +2870,123 @@ describe('ERC20', function () {
                 // Verify balances
                 expect(await erc20.balanceOf(ownerAddress)).to.equal(400) // 500 - 100
                 expect(await erc20.balanceOf(otherAccountAddress)).to.equal(100)
+            })
+
+            describe('Deadline and signature checks', () => {
+                const SECP256K1_N = BigInt(
+                    '0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141'
+                )
+
+                async function signTransfer(deadline: number, nonce = 1) {
+                    const message = {
+                        to: otherAccountAddress,
+                        amount: 100,
+                        sender: ownerAddress,
+                        deadline,
+                        nonce,
+                    }
+                    return owner.signTypedData(domain, transferTypes, message)
+                }
+
+                function sendTransfer(
+                    deadline: number,
+                    signature: string,
+                    nonce = 1
+                ) {
+                    return erc203643TransferSigned
+                        .connect(otherAccount)
+                        .transferWithSignature(
+                            otherAccountAddress,
+                            100,
+                            ownerAddress,
+                            deadline,
+                            nonce,
+                            signature
+                        )
+                }
+
+                it('GIVEN a signed transfer whose deadline has passed WHEN calling transferWithSignature THEN should revert with ExpiredDeadline', async function () {
+                    const deadline = (await time.latest()) - 1
+                    const signature = await signTransfer(deadline)
+
+                    await expect(sendTransfer(deadline, signature))
+                        .to.be.revertedWithCustomError(
+                            erc203643TransferSigned,
+                            'ExpiredDeadline'
+                        )
+                        .withArgs(deadline)
+                    expect(await erc20.balanceOf(otherAccountAddress)).to.equal(
+                        0
+                    )
+                })
+
+                it('GIVEN a signed transfer that was valid WHEN it is sent after its deadline THEN should revert with ExpiredDeadline', async function () {
+                    const deadline = (await time.latest()) + 60
+                    const signature = await signTransfer(deadline)
+
+                    await time.increaseTo(deadline + 1)
+
+                    await expect(sendTransfer(deadline, signature))
+                        .to.be.revertedWithCustomError(
+                            erc203643TransferSigned,
+                            'ExpiredDeadline'
+                        )
+                        .withArgs(deadline)
+                })
+
+                it('GIVEN a signed transfer WHEN it is sent in the block of its deadline THEN should transfer the tokens', async function () {
+                    const deadline = (await time.latest()) + 60
+                    const signature = await signTransfer(deadline)
+
+                    await time.setNextBlockTimestamp(deadline)
+
+                    await expect(sendTransfer(deadline, signature)).to.emit(
+                        erc203643TransferSigned,
+                        'WithSignatureTransferred'
+                    )
+                    expect(await erc20.balanceOf(otherAccountAddress)).to.equal(
+                        100
+                    )
+                })
+
+                it('GIVEN a malleable (high-s) copy of a valid signature WHEN calling transferWithSignature THEN should revert with InvalidSignature', async function () {
+                    const deadline = (await time.latest()) + 3600
+                    const signature = ethers.Signature.from(
+                        await signTransfer(deadline)
+                    )
+                    const highS = ethers.toBeHex(
+                        SECP256K1_N - BigInt(signature.s),
+                        32
+                    )
+                    const malleable = ethers.concat([
+                        signature.r,
+                        highS,
+                        ethers.toBeHex(signature.v === 27 ? 28 : 27, 1),
+                    ])
+
+                    await expect(sendTransfer(deadline, malleable))
+                        .to.be.revertedWithCustomError(
+                            erc203643TransferSigned,
+                            'InvalidSignature'
+                        )
+                        .withArgs(ownerAddress)
+                })
+
+                it('GIVEN a signature that does not recover to any address WHEN calling transferWithSignature THEN should revert with InvalidSignature', async function () {
+                    const deadline = (await time.latest()) + 3600
+                    const invalid = ethers.concat([
+                        ethers.ZeroHash,
+                        ethers.ZeroHash,
+                        '0x1b',
+                    ])
+
+                    await expect(sendTransfer(deadline, invalid))
+                        .to.be.revertedWithCustomError(
+                            erc203643TransferSigned,
+                            'InvalidSignature'
+                        )
+                        .withArgs(ownerAddress)
+                })
             })
 
             it('GIVEN valid signed transferFrom data WHEN calling transferFromWithSignature THEN should successfully transfer tokens and emit event', async function () {
