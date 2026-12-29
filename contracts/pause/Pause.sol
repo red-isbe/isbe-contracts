@@ -32,7 +32,10 @@ abstract contract Pause is IPause, PauseInternal {
     function initializePause(
         bool _paused
     ) external initializer(_PAUSE_RESOLVER_KEY, _PAUSE_FACET_VERSION) {
-        if (_paused) _pause();
+        if (_paused) {
+            _pause();
+            emit IPause.Paused(_msgSender());
+        }
     }
 
     function pause() external whenNotPaused onlyPauserRole {

@@ -18,6 +18,7 @@ import {Common} from '../../core/Common.sol';
 import {IAccessControlEoa} from './IAccessControlEoa.sol';
 import {_ACCESS_CONTROL_RESOLVER_KEY} from '../../constants/resolverKeys.sol';
 import {_ACCESS_CONTROL_FACET_VERSION} from '../../constants/facetVersions.sol';
+import {_DEFAULT_ADMIN_ROLE} from '../../constants/roles.sol';
 
 /// @title AccessControl
 /// @author ISBE team
@@ -69,15 +70,24 @@ abstract contract AccessControl is IAccessControlEoa, Common {
     function setRoleAdmin(
         bytes32 _role,
         bytes32 _adminRole
-    ) external override onlyRole(_getRoleAdmin(_role)) whenNotPaused {
+    )
+        external
+        override
+        protectISBERole(_role)
+        onlyRole(_getRoleAdmin(_role))
+        whenNotPaused
+    {
         _setRoleAdmin(_role, _adminRole);
     }
 
     function renounceRole(bytes32 _role) external override whenNotPaused {
-        if (_isISBERole(_role)) {
-            if (_getRoleMembersCount(_role) < 2) {
-                revert AtLeastOneMemberForRole(_role);
-            }
+        // ISBE_ROLE and DEFAULT_ADMIN_ROLE cannot be left without members. For
+        // DEFAULT_ADMIN_ROLE it only applies to a member, so renouncing a role the
+        // caller does not have still does nothing.
+        bool lastMemberProtected = _isISBERole(_role) ||
+            (_role == _DEFAULT_ADMIN_ROLE && _hasEoaRole(_role, _msgSender()));
+        if (lastMemberProtected && _getRoleMembersCount(_role) < 2) {
+            revert AtLeastOneMemberForRole(_role);
         }
         _revokeRole(_role, _msgSender());
     }

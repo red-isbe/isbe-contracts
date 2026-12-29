@@ -385,6 +385,32 @@ describe('Access Control', function () {
             ).to.not.emit(accessControl, 'RoleRevoked')
         })
 
+        it('GIVEN the only DEFAULT_ADMIN WHEN renouncing DEFAULT_ADMIN_ROLE THEN fails', async function () {
+            accessControl = accessControl.connect(adminAccount)
+            expect(
+                await accessControl.getRoleMembersCount(DEFAULT_ADMIN_ROLE)
+            ).to.equal(1)
+
+            await expect(accessControl.renounceRole(DEFAULT_ADMIN_ROLE))
+                .to.be.revertedWithCustomError(
+                    accessControl,
+                    'AtLeastOneMemberForRole'
+                )
+                .withArgs(DEFAULT_ADMIN_ROLE)
+        })
+
+        it('GIVEN two DEFAULT_ADMINs WHEN one renounces DEFAULT_ADMIN_ROLE THEN succeeds', async function () {
+            accessControl = accessControl.connect(adminAccount)
+            await accessControl.grantRole(DEFAULT_ADMIN_ROLE, account_2)
+
+            await expect(accessControl.renounceRole(DEFAULT_ADMIN_ROLE))
+                .to.emit(accessControl, 'RoleRevoked')
+                .withArgs(DEFAULT_ADMIN_ROLE, adminAccount, adminAccount)
+            expect(
+                await accessControl.hasRole(DEFAULT_ADMIN_ROLE, account_2)
+            ).to.equal(true)
+        })
+
         it('GIVEN an Access Control WHEN renouncing ISBE role when there are more than 1 ISBE role members THEN succeeds', async function () {
             const transparentProxy: IsbeTransparentProxy =
                 await transparentProxyFactory.deploy(
@@ -448,6 +474,27 @@ describe('Access Control', function () {
             expect(await accessControl.getRoleAdmin(ROLE_1)).to.equal(
                 DEFAULT_ADMIN_ROLE
             )
+        })
+    })
+
+    describe('set admin of ISBE role', function () {
+        it('GIVEN a use case WHEN its admin sets the admin of ISBE_ROLE THEN fails with RoleIsImmutable', async function () {
+            const useCaseResult = await deployGovernance(
+                adminAccount,
+                [],
+                '0x0000000000000000000000000000000000000000000000000000000000000020' // CONFIGURATION_ID_ERC20
+            )
+            const useCaseAccessControl = await ethers.getContractAt(
+                'AccessControlFacet',
+                await useCaseResult.accessControl.getAddress()
+            )
+
+            await expect(useCaseAccessControl.setRoleAdmin(ISBE_ROLE, ROLE_1))
+                .to.be.revertedWithCustomError(
+                    useCaseAccessControl,
+                    'RoleIsImmutable'
+                )
+                .withArgs(ISBE_ROLE)
         })
     })
 

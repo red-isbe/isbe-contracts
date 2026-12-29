@@ -39,6 +39,22 @@ interface IProxyFactory {
     );
 
     /**
+     * @notice Emitted with UseCaseDeployed, with the initialisation the proxy received
+     * @dev A separate event so that UseCaseDeployed keeps its signature (and topic)
+     *      for the indexers that already listen to it
+     * @param proxy The address of the deployed proxy contract
+     * @param initPause Whether the proxy was deployed paused
+     * @param initBusinessIds Business ids of the facets initialised on deployment
+     * @param initData Initialisation calldata for each of those facets
+     */
+    event UseCaseInitialized(
+        address indexed proxy,
+        bool initPause,
+        bytes32[] initBusinessIds,
+        bytes[] initData
+    );
+
+    /**
      * @notice Reverted when attempting to deploy a diamond proxy with an
      *         empty list of business IDs
      */

@@ -66,7 +66,7 @@ bytes32 constant _DID_REGISTRY_ROLE = 0xaf2da20f2930ba6162489e7dc51c672f0482cbdc
 // keccak256('isbe.contracts.role.trusted.issuers.registry');
 bytes32 constant _TRUSTED_ISSUERS_REGISTRY_ROLE = 0x851082823889050845ac21877ec718094d3f20497e34e5a8281bde69dde672e5;
 
-// keccak256('isbe.contracts.role.ens.manager');
+// Fixed value, not keccak256('isbe.contracts.role.ens.manager'): keep it as it is
 bytes32 constant _ENS_MANAGER_ROLE = 0x6e23e5e4b53b45e5b32b8b2e8e9a8c48b8a7c3b9c2b8a9a7b9a8c4b8b9a8c9b9;
 
 // keccak256('isbe.contracts.role.royalty');
@@ -93,10 +93,10 @@ bytes32 constant _TIMESTAMPING_REGISTRY_ROLE = 0xde626b2d09629d2f22e508eb4635d61
 // keccak256('BESU_NODE_MANAGER_ROLE');
 bytes32 constant _BESU_NODE_MANAGER_ROLE = 0xb041d3ca73c73e8e0c7f8c77caf5bd3268e3aaca676b32484b3da5b75deb85fe;
 
-// keccak256('isbe.contracts.role.anchorer');
+// Fixed value, not keccak256('isbe.contracts.role.anchorer'): keep it as it is
 bytes32 constant _ANCHORER_ROLE = 0x8f0b8c4e3e1e3e8a5c8c9c8f8e7c8c1a3e3e3f8c8e8c8f8e7c8c1a3e3e3f8c8e;
 
-// keccak256('isbe.contracts.role.metadata.manager');
+// Fixed value, not keccak256('isbe.contracts.role.metadata.manager'): keep it as it is
 bytes32 constant _METADATA_MANAGER_ROLE = 0x9a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b;
 
 // keccak256('isbe.contracts.role.network.directory');
@@ -105,7 +105,7 @@ bytes32 constant _NETWORK_DIRECTORY_ROLE = 0xd9a7f0b03b752d9c44200ba27e635446a5c
 // keccak256('isbe.contracts.role.whitelist');
 bytes32 constant _WHITELIST_ROLE = 0xded7ba58b0451b60e5cc01e919d11ddff88fe87bbc51ec62070e38b0ff25d63a;
 
-// keccak256('isbe.contracts.role.sponsor');
+// Fixed value, not keccak256('isbe.contracts.role.sponsor'): keep it as it is
 bytes32 constant _SPONSOR_ROLE = 0x4f3d2e1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e;
 
 // keccak256('isbe.contracts.role.smartaccount.deployer');
