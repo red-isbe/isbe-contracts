@@ -39,9 +39,12 @@ abstract contract ISBEPause is Pause {
     function _getAuthorityLevel(
         address _account
     ) internal view override returns (uint256) {
+        // ISBE_ROLE is checked first so that an account holding both roles
+        // (e.g. governance granted PAUSER_ROLE on a use case) always pauses
+        // with the ISBE level, which local pausers cannot override.
+        if (_hasRole(_ISBE_ROLE, _account)) return _ISBE_AUTHORIZATION_LEVEL;
         if (_hasRole(_PAUSER_ROLE, _account))
             return _PAUSER_AUTHORIZATION_LEVEL;
-        if (_hasRole(_ISBE_ROLE, _account)) return _ISBE_AUTHORIZATION_LEVEL;
         return _DEFAULT_AUTHORIZATION_LEVEL;
     }
 }
