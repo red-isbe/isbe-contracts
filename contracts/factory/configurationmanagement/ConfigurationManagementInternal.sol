@@ -264,6 +264,17 @@ abstract contract ConfigurationManagementInternal is
         uint256 selectorsLength = selectors.length;
         for (uint256 selectorsIndex; selectorsIndex < selectorsLength; ) {
             bytes4 selector = selectors[selectorsIndex];
+            address registeredFacet = _$.selectorToFacet[_configurationId][
+                _version
+            ][selector];
+            require(
+                registeredFacet == address(0),
+                IConfigurationManagement.DuplicatedSelector(
+                    selector,
+                    registeredFacet,
+                    _currentFacetAddress
+                )
+            );
             _$
             .functionSelectors[_configurationId][_version][_currentFacetAddress]
                 .push(selector);

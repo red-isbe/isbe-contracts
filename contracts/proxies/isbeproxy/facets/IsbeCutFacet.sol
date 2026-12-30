@@ -49,6 +49,9 @@ contract IsbeCutFacet is IIsbeCut, IsbeProxyInternal, IEIP2535Introspection {
             _version
         )
     {
+        _checkConfigurationManagementUnchanged(_configurationManagement);
+        _checkInitAddressesInConfiguration(_configurationId, _version, _init);
+
         _setIsbeProxyConfiguration(
             _configurationManagement,
             _configurationId,
@@ -94,5 +97,67 @@ contract IsbeCutFacet is IIsbeCut, IsbeProxyInternal, IEIP2535Introspection {
         uint256 selectorsLength = 1;
         selectors_ = new bytes4[](selectorsLength);
         selectors_[--selectorsLength] = this.setIsbeProxyConfiguration.selector;
+    }
+
+    /**
+     * @dev The proxy keeps the configuration management contract it was
+     * deployed with: pointing it elsewhere would let the caller decide which
+     * code the proxy runs, outside the configurations registered by governance.
+     */
+    function _checkConfigurationManagementUnchanged(
+        IConfigurationManagement _configurationManagement
+    ) private view {
+        address current = address(_getIsbeFactory());
+        if (address(_configurationManagement) != current) {
+            revert ConfigurationManagementCannotChange(
+                current,
+                address(_configurationManagement)
+            );
+        }
+    }
+
+    /**
+     * @dev Init addresses run with delegatecall in the proxy. Only facets of
+     * the target configuration, as the configuration management contract
+     * resolves it, may run; address(0) entries are skipped by the switch.
+     */
+    function _checkInitAddressesInConfiguration(
+        bytes32 _configurationId,
+        uint256 _version,
+        address[] calldata _init
+    ) private view {
+        uint256 initLength = _init.length;
+        if (initLength == 0) {
+            return;
+        }
+        address[] memory facets = _getIsbeFactory().facetAddresses(
+            _configurationId,
+            _version
+        );
+        for (uint256 i; i < initLength; ) {
+            address init = _init[i];
+            if (init != address(0) && !_contains(facets, init)) {
+                revert InitAddressNotInConfiguration(init);
+            }
+            unchecked {
+                ++i;
+            }
+        }
+    }
+
+    function _contains(
+        address[] memory _list,
+        address _item
+    ) private pure returns (bool) {
+        uint256 length = _list.length;
+        for (uint256 i; i < length; ) {
+            if (_list[i] == _item) {
+                return true;
+            }
+            unchecked {
+                ++i;
+            }
+        }
+        return false;
     }
 }

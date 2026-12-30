@@ -436,4 +436,103 @@ describe('Pause', function () {
             expect(await pause.paused()).to.equal(true)
         })
     })
+    describe('ISBE pause priority', () => {
+        it('GIVEN governance holding PAUSER_ROLE on the use case WHEN pauseIsbe is called THEN the pause gets the ISBE level and a local pauser cannot unpause', async function () {
+            const {
+                pause,
+                globalIsbePause,
+                accessControl,
+                adminAccount,
+                account_2,
+            } = await loadFixture(deployPauseFixture)
+            const useCaseProxy = await pause.getAddress()
+
+            await accessControl.grantRole(
+                PAUSER_ROLE,
+                await globalIsbePause.getAddress()
+            )
+            await accessControl.grantRole(PAUSER_ROLE, account_2)
+
+            await globalIsbePause.connect(adminAccount).pauseIsbe(useCaseProxy)
+
+            expect(await pause.paused()).to.equal(true)
+            expect(await pause.authorityLevel()).to.equal(
+                ISBE_AUTHORIZATION_LEVEL
+            )
+            await expect(pause.connect(account_2).unpause())
+                .to.be.revertedWithCustomError(
+                    pause,
+                    'InsufficientAuthorityLevel'
+                )
+                .withArgs(PAUSER_AUTHORIZATION_LEVEL, ISBE_AUTHORIZATION_LEVEL)
+        })
+
+        it('GIVEN a use case paused by a local pauser WHEN pauseIsbe is called THEN the pause is raised to the ISBE level', async function () {
+            const {
+                pause,
+                globalIsbePause,
+                accessControl,
+                adminAccount,
+                account_2,
+            } = await loadFixture(deployPauseFixture)
+            const useCaseProxy = await pause.getAddress()
+
+            await accessControl.grantRole(PAUSER_ROLE, account_2)
+            await pause.connect(account_2).pause()
+            expect(await pause.authorityLevel()).to.equal(
+                PAUSER_AUTHORIZATION_LEVEL
+            )
+
+            await expect(
+                globalIsbePause.connect(adminAccount).pauseIsbe(useCaseProxy)
+            )
+                .to.emit(globalIsbePause, 'IsbePaused')
+                .withArgs(useCaseProxy, adminAccount)
+
+            expect(await pause.paused()).to.equal(true)
+            expect(await pause.authorityLevel()).to.equal(
+                ISBE_AUTHORIZATION_LEVEL
+            )
+            await expect(pause.connect(account_2).unpause())
+                .to.be.revertedWithCustomError(
+                    pause,
+                    'InsufficientAuthorityLevel'
+                )
+                .withArgs(PAUSER_AUTHORIZATION_LEVEL, ISBE_AUTHORIZATION_LEVEL)
+        })
+
+        it('GIVEN a use case paused by a local pauser WHEN a local pauser pauses again THEN it reverts with IsPaused', async function () {
+            const { pause, accessControl, account_2 } =
+                await loadFixture(deployPauseFixture)
+
+            await accessControl.grantRole(PAUSER_ROLE, account_2)
+            await pause.connect(account_2).pause()
+
+            await expect(
+                pause.connect(account_2).pause()
+            ).to.be.revertedWithCustomError(pause, 'IsPaused')
+        })
+
+        it('GIVEN a use case paused by ISBE WHEN a local pauser tries to pause THEN it reverts with IsPaused and keeps the ISBE level', async function () {
+            const {
+                pause,
+                globalIsbePause,
+                accessControl,
+                adminAccount,
+                account_2,
+            } = await loadFixture(deployPauseFixture)
+
+            await accessControl.grantRole(PAUSER_ROLE, account_2)
+            await globalIsbePause
+                .connect(adminAccount)
+                .pauseIsbe(await pause.getAddress())
+
+            await expect(
+                pause.connect(account_2).pause()
+            ).to.be.revertedWithCustomError(pause, 'IsPaused')
+            expect(await pause.authorityLevel()).to.equal(
+                ISBE_AUTHORIZATION_LEVEL
+            )
+        })
+    })
 })

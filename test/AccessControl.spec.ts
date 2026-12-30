@@ -35,6 +35,9 @@ import { HDNodeWallet } from 'ethers'
 import { config } from 'hardhat'
 import { generateProof, proofToDid } from './support'
 
+const ACCESS_CONTROL_STORAGE_POSITION =
+    '0xb335729b1c9d0dd5cb00f5400f21de5f6cbacc7f26b7f1d63701569692e3b8ee'
+
 describe('Access Control', function () {
     let adminAccount: Signer
     let account_2: Signer
@@ -266,6 +269,7 @@ describe('Access Control', function () {
                 accessControlGovernance.connect(adminAccount)
 
             await accessControlGovernance.grantRole(ISBE_ROLE, adminAccount)
+            await accessControlGovernance.grantRole(ISBE_ROLE, account_2)
 
             await expect(
                 accessControlGovernance.revokeRole(ISBE_ROLE, adminAccount)
@@ -397,6 +401,51 @@ describe('Access Control', function () {
                     'AtLeastOneMemberForRole'
                 )
                 .withArgs(DEFAULT_ADMIN_ROLE)
+        })
+
+        it('GIVEN the only DEFAULT_ADMIN WHEN revoking DEFAULT_ADMIN_ROLE from itself THEN fails', async function () {
+            accessControl = accessControl.connect(adminAccount)
+            expect(
+                await accessControl.getRoleMembersCount(DEFAULT_ADMIN_ROLE)
+            ).to.equal(1)
+
+            await expect(
+                accessControl.revokeRole(DEFAULT_ADMIN_ROLE, adminAccount)
+            )
+                .to.be.revertedWithCustomError(
+                    accessControl,
+                    'AtLeastOneMemberForRole'
+                )
+                .withArgs(DEFAULT_ADMIN_ROLE)
+        })
+
+        it('GIVEN two DEFAULT_ADMINs WHEN one is revoked THEN succeeds', async function () {
+            accessControl = accessControl.connect(adminAccount)
+            await accessControl.grantRole(DEFAULT_ADMIN_ROLE, account_2)
+
+            await expect(
+                accessControl.revokeRole(DEFAULT_ADMIN_ROLE, account_2)
+            )
+                .to.emit(accessControl, 'RoleRevoked')
+                .withArgs(DEFAULT_ADMIN_ROLE, account_2, adminAccount)
+        })
+
+        it('GIVEN an Access Control Governance with a single ISBE role member WHEN revoking it THEN fails', async function () {
+            accessControlGovernance =
+                accessControlGovernance.connect(adminAccount)
+            await accessControlGovernance.grantRole(ISBE_ROLE, account_2)
+            expect(
+                await accessControlGovernance.getRoleMembersCount(ISBE_ROLE)
+            ).to.equal(1)
+
+            await expect(
+                accessControlGovernance.revokeRole(ISBE_ROLE, account_2)
+            )
+                .to.be.revertedWithCustomError(
+                    accessControlGovernance,
+                    'AtLeastOneMemberForRole'
+                )
+                .withArgs(ISBE_ROLE)
         })
 
         it('GIVEN two DEFAULT_ADMINs WHEN one renounces DEFAULT_ADMIN_ROLE THEN succeeds', async function () {
@@ -750,6 +799,42 @@ describe('Access Control', function () {
                     accessControlDid.grantDidRole(ROLE_1, did1)
                 ).to.not.emit(accessControlDid, 'RoleGrantedToDid')
             })
+
+            it('GIVEN admin account WHEN granting a role to the zero DID THEN reverts with EmptyBytes32', async function () {
+                await expect(
+                    accessControlDid.grantDidRole(ROLE_1, ethers.ZeroHash)
+                ).to.be.revertedWithCustomError(
+                    accessControlDid,
+                    'EmptyBytes32'
+                )
+
+                expect(
+                    await accessControlDid.hasRoleForDid(
+                        ROLE_1,
+                        ethers.ZeroHash
+                    )
+                ).to.be.false
+                expect(
+                    await accessControlGovernance.hasRole(
+                        ROLE_1,
+                        account_2Address
+                    )
+                ).to.be.false
+            })
+
+            it('GIVEN DID access control initialisation WHEN it grants a role to the zero DID THEN reverts with EmptyBytes32', async function () {
+                await expect(
+                    accessControlDid.initializeDidAccessControl([
+                        { role: ROLE_1, dids: [did1, ethers.ZeroHash] },
+                    ])
+                ).to.be.revertedWithCustomError(
+                    accessControlDid,
+                    'EmptyBytes32'
+                )
+
+                expect(await accessControlDid.hasRoleForDid(ROLE_1, did1)).to.be
+                    .false
+            })
         })
 
         describe('revokeDidRole', function () {
@@ -1073,6 +1158,55 @@ describe('Access Control', function () {
                             wallet1.address
                         )
                     ).to.be.true
+                })
+
+                it('GIVEN account without DID and without role WHEN checking hasRole THEN returns false', async function () {
+                    expect(
+                        await accessControlGovernance.hasRole(
+                            ROLE_1,
+                            account_2Address
+                        )
+                    ).to.be.false
+                })
+
+                it('GIVEN a role stored for the zero DID WHEN an account without DID checks it THEN it does not inherit the role', async function () {
+                    // grantDidRole no longer accepts the zero DID, so the role is written
+                    // straight into storage to simulate one granted before the fix.
+                    // AccessControlStorage.roles[ROLE_1].didMembers._indexes[0x0] = 1
+                    const coder = ethers.AbiCoder.defaultAbiCoder()
+                    const roleData = BigInt(
+                        ethers.keccak256(
+                            coder.encode(
+                                ['bytes32', 'uint256'],
+                                [ROLE_1, ACCESS_CONTROL_STORAGE_POSITION]
+                            )
+                        )
+                    )
+                    const didMembersIndexes = roleData + 3n
+                    const slot = ethers.keccak256(
+                        coder.encode(
+                            ['bytes32', 'uint256'],
+                            [ethers.ZeroHash, didMembersIndexes]
+                        )
+                    )
+                    await ethers.provider.send('hardhat_setStorageAt', [
+                        await accessControlGovernance.getAddress(),
+                        slot,
+                        ethers.toBeHex(1, 32),
+                    ])
+                    expect(
+                        await accessControlDid.hasRoleForDid(
+                            ROLE_1,
+                            ethers.ZeroHash
+                        )
+                    ).to.be.true
+
+                    expect(
+                        await accessControlGovernance.hasRole(
+                            ROLE_1,
+                            account_2Address
+                        )
+                    ).to.be.false
                 })
 
                 it('GIVEN zero address WHEN checking roles THEN returns false', async function () {

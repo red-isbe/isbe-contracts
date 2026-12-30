@@ -38,7 +38,11 @@ abstract contract Pause is IPause, PauseInternal {
         }
     }
 
-    function pause() external whenNotPaused onlyPauserRole {
+    function pause() external onlyPauserRole {
+        // An already paused contract can only be paused again by an account
+        // with a higher authority level, which raises the level of the pause
+        // (e.g. ISBE pausing a use case already paused by its local pauser).
+        if (_paused()) _requireHigherAuthorityLevel();
         _pause();
         emit IPause.Paused(_msgSender());
     }

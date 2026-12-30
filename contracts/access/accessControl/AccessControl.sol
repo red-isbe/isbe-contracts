@@ -64,6 +64,16 @@ abstract contract AccessControl is IAccessControlEoa, Common {
         onlyRole(_getRoleAdmin(_role))
         whenNotPaused
     {
+        // As in renounceRole, the last member of ISBE_ROLE or DEFAULT_ADMIN_ROLE cannot
+        // be revoked, so the contract is never left without them. This matters in the
+        // governance, where ISBE_ROLE can be revoked.
+        if (
+            (_isISBERole(_role) || _role == _DEFAULT_ADMIN_ROLE) &&
+            _hasEoaRole(_role, _account) &&
+            _getRoleMembersCount(_role) < 2
+        ) {
+            revert AtLeastOneMemberForRole(_role);
+        }
         _revokeRole(_role, _account);
     }
 
