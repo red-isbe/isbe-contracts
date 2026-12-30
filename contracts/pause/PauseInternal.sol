@@ -63,6 +63,13 @@ abstract contract PauseInternal is Common {
         );
     }
 
+    function _requireHigherAuthorityLevel() internal view {
+        require(
+            _getAuthorityLevel(_msgSender()) > _pauseStorage().authorityLevel,
+            IPause.IsPaused()
+        );
+    }
+
     function _getAuthorityLevel(
         address _account
     ) internal view virtual returns (uint256);
