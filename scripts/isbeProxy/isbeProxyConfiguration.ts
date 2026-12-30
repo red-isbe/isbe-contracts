@@ -122,7 +122,7 @@ export interface SetIsbeProxyConfigurationOptions {
     watchRoles?: string[]
     init?: string[]
     data?: string[]
-    /** Init calls delegatecall arbitrary code into the proxy: refused unless allowed. */
+    /** Init calls delegatecall into the proxy (the contract only accepts facets of the target configuration): refused unless allowed. */
     allowInit?: boolean
     /** Run every check and the simulation, send nothing. */
     dryRun?: boolean

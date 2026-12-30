@@ -292,4 +292,158 @@ describe('IsbeProxy', function () {
             await extracted()
         })
     })
+
+    describe('Configuration management and init calls of a switch', () => {
+        const ISBE_FACTORY_STORAGE_POSITION =
+            '0xf18df51d58cf839810651e76968ddc504b87839e67b92222df77a61aa4446f7b'
+        const ROGUE_SLOT = ethers.id('isbe.test.rogue.slot')
+        const ROGUE_VALUE = ethers.id('isbe.test.rogue.value')
+
+        async function storedConfigurationManagement() {
+            const slot = await ethers.provider.getStorage(
+                await isbeCutFacet.getAddress(),
+                ISBE_FACTORY_STORAGE_POSITION
+            )
+            return ethers.getAddress('0x' + slot.slice(26))
+        }
+
+        async function deployRogueInit() {
+            return ethers.deployContract('RogueInitMock')
+        }
+
+        beforeEach(async () => {
+            await accessControl.grantRole(
+                CONFIGURATION_MANAGER_ROLE,
+                await admin.getAddress()
+            )
+        })
+
+        it('GIVEN deployed use Case proxy WHEN the switch names another configuration management contract THEN it fails and the proxy keeps the one it was deployed with', async () => {
+            const rogueInit = await deployRogueInit()
+            const rogue = await ethers.deployContract(
+                'RogueConfigurationManagementMock',
+                [await rogueInit.getAddress()]
+            )
+            const rogueAddress = await rogue.getAddress()
+
+            await expect(
+                isbeCutFacet.setIsbeProxyConfiguration(
+                    rogueAddress,
+                    CONFIGURATION_ID_PROXY_TESTS,
+                    1,
+                    [],
+                    []
+                )
+            )
+                .to.be.revertedWithCustomError(
+                    isbeCutFacet,
+                    'ConfigurationManagementCannotChange'
+                )
+                .withArgs(governanceAddress, rogueAddress)
+
+            expect(await storedConfigurationManagement()).to.equal(
+                ethers.getAddress(governanceAddress)
+            )
+        })
+
+        it('GIVEN deployed use Case proxy WHEN an init address is not a facet of the target configuration THEN it fails and nothing runs in the proxy', async () => {
+            const rogueInit = await deployRogueInit()
+            const rogueInitAddress = await rogueInit.getAddress()
+            const data = rogueInit.interface.encodeFunctionData('writeSlot', [
+                ROGUE_SLOT,
+                ROGUE_VALUE,
+            ])
+
+            await expect(
+                isbeCutFacet.setIsbeProxyConfiguration(
+                    governanceAddress,
+                    CONFIGURATION_ID_PROXY_TESTS,
+                    1,
+                    [rogueInitAddress],
+                    [data]
+                )
+            )
+                .to.be.revertedWithCustomError(
+                    isbeCutFacet,
+                    'InitAddressNotInConfiguration'
+                )
+                .withArgs(rogueInitAddress)
+
+            expect(
+                await ethers.provider.getStorage(
+                    await isbeCutFacet.getAddress(),
+                    ROGUE_SLOT
+                )
+            ).to.equal(ethers.ZeroHash)
+        })
+
+        it('GIVEN deployed use Case proxy WHEN one of several init addresses is not a facet of the target configuration THEN it fails', async () => {
+            const rogueInit = await deployRogueInit()
+            const rogueInitAddress = await rogueInit.getAddress()
+            const accessControlFacet = await isbeLoupeFacet.facetAddress(
+                accessControl.interface.getFunction('hasRole').selector
+            )
+
+            await expect(
+                isbeCutFacet.setIsbeProxyConfiguration(
+                    governanceAddress,
+                    CONFIGURATION_ID_PROXY_TESTS,
+                    1,
+                    [accessControlFacet, rogueInitAddress],
+                    [
+                        accessControl.interface.encodeFunctionData('hasRole', [
+                            CONFIGURATION_MANAGER_ROLE,
+                            await admin.getAddress(),
+                        ]),
+                        '0x',
+                    ]
+                )
+            )
+                .to.be.revertedWithCustomError(
+                    isbeCutFacet,
+                    'InitAddressNotInConfiguration'
+                )
+                .withArgs(rogueInitAddress)
+        })
+
+        it('GIVEN deployed use Case proxy WHEN the init address is a facet of the target configuration THEN the switch runs it', async () => {
+            const accessControlFacet = await isbeLoupeFacet.facetAddress(
+                accessControl.interface.getFunction('hasRole').selector
+            )
+            const data = accessControl.interface.encodeFunctionData('hasRole', [
+                CONFIGURATION_MANAGER_ROLE,
+                await admin.getAddress(),
+            ])
+
+            await expect(
+                isbeCutFacet.setIsbeProxyConfiguration(
+                    governanceAddress,
+                    CONFIGURATION_ID_PROXY_TESTS,
+                    1,
+                    [accessControlFacet],
+                    [data]
+                )
+            )
+                .to.emit(isbeCutFacet, 'IsbeProxyConfigurationSet')
+                .withArgs(
+                    governanceAddress,
+                    CONFIGURATION_ID_PROXY_TESTS,
+                    1,
+                    [accessControlFacet],
+                    [data]
+                )
+        })
+
+        it('GIVEN deployed use Case proxy WHEN an init address is address(0) THEN it is skipped as before', async () => {
+            await expect(
+                isbeCutFacet.setIsbeProxyConfiguration(
+                    governanceAddress,
+                    CONFIGURATION_ID_PROXY_TESTS,
+                    1,
+                    [ethers.ZeroAddress],
+                    ['0x']
+                )
+            ).to.emit(isbeCutFacet, 'IsbeProxyConfigurationSet')
+        })
+    })
 })
