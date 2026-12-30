@@ -54,6 +54,11 @@ interface IConfigurationManagement {
      * @param version The version number that was not found.
      */
     error InvalidConfiguration(bytes32 configurationId, uint256 version);
+    error DuplicatedSelector(
+        bytes4 selector,
+        address facet,
+        address otherFacet
+    );
 
     /**
      * @notice Registers or updates a versioned configuration of business logic facets.

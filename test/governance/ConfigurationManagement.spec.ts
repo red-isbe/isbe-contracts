@@ -245,6 +245,58 @@ describe('ConfigurationManagement', function () {
                     )
                     .withArgs(RANDOM_HASH_FOR_CONFIGURATION_ID)
             })
+            it('GIVEN two facets that share a function selector WHEN configuring a use case with both THEN it fails with DuplicatedSelector', async () => {
+                const collisionKey = ethers.id(
+                    'isbe.contracts.test.selector.collision.resolver.key'
+                )
+                const mockFactory = await ethers.getContractFactory(
+                    'SelectorCollisionFacetMock'
+                )
+                await isbeFactory
+                    .connect(admin)
+                    .deploy(collisionKey, mockFactory.bytecode)
+                const businessLogicFactory = await ethers.getContractAt(
+                    'IBusinessLogicFactory',
+                    await isbeFactory.getAddress()
+                )
+                const hashTimestampAddress =
+                    await businessLogicFactory.getBusinessLogicAddress(
+                        HASH_TIMESTAMP_RESOLVER_KEY,
+                        0
+                    )
+                const mockAddress =
+                    await businessLogicFactory.getBusinessLogicAddress(
+                        collisionKey,
+                        0
+                    )
+                const timestampHashSelector = (
+                    await ethers.getContractAt(
+                        'IHashTimestamp',
+                        hashTimestampAddress
+                    )
+                ).interface.getFunction('timestampHash')!.selector
+
+                await expect(
+                    isbeFactory
+                        .connect(admin)
+                        .setConfiguration(RANDOM_HASH_FOR_CONFIGURATION_ID, [
+                            {
+                                businessId: HASH_TIMESTAMP_RESOLVER_KEY,
+                                version: 0,
+                            },
+                            { businessId: collisionKey, version: 0 },
+                        ])
+                )
+                    .to.be.revertedWithCustomError(
+                        configurationManagementFacet,
+                        'DuplicatedSelector'
+                    )
+                    .withArgs(
+                        timestampHashSelector,
+                        hashTimestampAddress,
+                        mockAddress
+                    )
+            })
             it('GIVEN deployed isbe factory WHEN try to configure use case with duplicated businessId THEN it fails', async () => {
                 await expect(
                     isbeFactory

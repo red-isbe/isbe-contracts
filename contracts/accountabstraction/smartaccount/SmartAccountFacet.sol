@@ -55,7 +55,7 @@ contract SmartAccountFacet is SmartAccount, IEIP2535Introspection {
         override
         returns (bytes4[] memory selectors_)
     {
-        uint256 selectorsLength = 8;
+        uint256 selectorsLength = 7;
         selectors_ = new bytes4[](selectorsLength);
         selectors_[--selectorsLength] = this.initializeSmartAccount.selector;
         selectors_[--selectorsLength] = this.execute.selector;
@@ -63,7 +63,6 @@ contract SmartAccountFacet is SmartAccount, IEIP2535Introspection {
         selectors_[--selectorsLength] = this.onERC721Received.selector;
         selectors_[--selectorsLength] = this.onERC1155Received.selector;
         selectors_[--selectorsLength] = this.onERC1155BatchReceived.selector;
-        selectors_[--selectorsLength] = this.supportsInterface.selector;
         selectors_[--selectorsLength] = this.updateEntryPoint.selector;
     }
 }
