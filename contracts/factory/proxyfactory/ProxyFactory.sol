@@ -54,6 +54,12 @@ abstract contract ProxyFactory is ProxyFactoryInternal, IProxyFactory {
             '0x0'
         );
         emit UseCaseDeployed(_configurationId, _version, _rbacs, proxyAddress);
+        emit UseCaseInitialized(
+            proxyAddress,
+            _initPause,
+            _initBusinessIds,
+            _initData
+        );
     }
 
     function deployUseCaseTo(
@@ -82,6 +88,12 @@ abstract contract ProxyFactory is ProxyFactoryInternal, IProxyFactory {
             _salt
         );
         emit UseCaseDeployed(_configurationId, _version, _rbacs, proxyAddress);
+        emit UseCaseInitialized(
+            proxyAddress,
+            _initPause,
+            _initBusinessIds,
+            _initData
+        );
     }
 
     function getDeployedProxiesByConfiguration(

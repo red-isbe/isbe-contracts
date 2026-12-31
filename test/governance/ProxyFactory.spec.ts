@@ -477,6 +477,57 @@ describe('ProxyFactory', function () {
                 // expect(await pauseContract.paused()).to.be.true
             })
 
+            it('GIVEN deployed isbe factory WHEN deploy paused with init data THEN it emits UseCaseInitialized and the proxy emits Paused', async () => {
+                await isbeFactory
+                    .connect(admin)
+                    .setConfiguration(RANDOM_HASH_FOR_CONFIGURATION_ID, [
+                        {
+                            businessId: HASH_TIMESTAMP_RESOLVER_KEY,
+                            version: 1,
+                        },
+                    ])
+                const initBusinessIds = [ethers.ZeroHash]
+                const initData = ['0x']
+                const deployTx = await isbeFactory
+                    .connect(admin)
+                    .deployUseCase(
+                        RANDOM_HASH_FOR_CONFIGURATION_ID,
+                        1,
+                        [],
+                        true,
+                        initBusinessIds,
+                        initData
+                    )
+                const receipt = await deployTx.wait()
+                if (!receipt) throw new Error('Transaction receipt is null')
+                const deployedLog = receipt.logs.find(
+                    (l) =>
+                        l.topics[0] ==
+                        isbeFactory.interface.getEvent('UseCaseDeployed')
+                            .topicHash
+                ) as EventLog
+                const proxyAddress = deployedLog.args.proxy as string
+
+                await expect(deployTx)
+                    .to.emit(isbeFactory, 'UseCaseInitialized')
+                    .withArgs(proxyAddress, true, initBusinessIds, initData)
+
+                const pauseAtProxy = await ethers.getContractAt(
+                    'IPause',
+                    proxyAddress
+                )
+                const pausedTopic =
+                    pauseAtProxy.interface.getEvent('Paused').topicHash
+                const pausedLog = receipt.logs.find(
+                    (l) =>
+                        l.address.toLowerCase() ===
+                            proxyAddress.toLowerCase() &&
+                        l.topics[0] === pausedTopic
+                )
+                expect(pausedLog).to.not.equal(undefined)
+                expect(await pauseAtProxy.paused()).to.equal(true)
+            })
+
             it('GIVEN deployed isbe factory WHEN deploy with multiple RBACs THEN it success', async () => {
                 const rbacs = [
                     {

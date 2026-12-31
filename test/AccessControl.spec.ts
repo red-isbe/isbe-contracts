@@ -269,6 +269,7 @@ describe('Access Control', function () {
                 accessControlGovernance.connect(adminAccount)
 
             await accessControlGovernance.grantRole(ISBE_ROLE, adminAccount)
+            await accessControlGovernance.grantRole(ISBE_ROLE, account_2)
 
             await expect(
                 accessControlGovernance.revokeRole(ISBE_ROLE, adminAccount)
@@ -388,6 +389,77 @@ describe('Access Control', function () {
             ).to.not.emit(accessControl, 'RoleRevoked')
         })
 
+        it('GIVEN the only DEFAULT_ADMIN WHEN renouncing DEFAULT_ADMIN_ROLE THEN fails', async function () {
+            accessControl = accessControl.connect(adminAccount)
+            expect(
+                await accessControl.getRoleMembersCount(DEFAULT_ADMIN_ROLE)
+            ).to.equal(1)
+
+            await expect(accessControl.renounceRole(DEFAULT_ADMIN_ROLE))
+                .to.be.revertedWithCustomError(
+                    accessControl,
+                    'AtLeastOneMemberForRole'
+                )
+                .withArgs(DEFAULT_ADMIN_ROLE)
+        })
+
+        it('GIVEN the only DEFAULT_ADMIN WHEN revoking DEFAULT_ADMIN_ROLE from itself THEN fails', async function () {
+            accessControl = accessControl.connect(adminAccount)
+            expect(
+                await accessControl.getRoleMembersCount(DEFAULT_ADMIN_ROLE)
+            ).to.equal(1)
+
+            await expect(
+                accessControl.revokeRole(DEFAULT_ADMIN_ROLE, adminAccount)
+            )
+                .to.be.revertedWithCustomError(
+                    accessControl,
+                    'AtLeastOneMemberForRole'
+                )
+                .withArgs(DEFAULT_ADMIN_ROLE)
+        })
+
+        it('GIVEN two DEFAULT_ADMINs WHEN one is revoked THEN succeeds', async function () {
+            accessControl = accessControl.connect(adminAccount)
+            await accessControl.grantRole(DEFAULT_ADMIN_ROLE, account_2)
+
+            await expect(
+                accessControl.revokeRole(DEFAULT_ADMIN_ROLE, account_2)
+            )
+                .to.emit(accessControl, 'RoleRevoked')
+                .withArgs(DEFAULT_ADMIN_ROLE, account_2, adminAccount)
+        })
+
+        it('GIVEN an Access Control Governance with a single ISBE role member WHEN revoking it THEN fails', async function () {
+            accessControlGovernance =
+                accessControlGovernance.connect(adminAccount)
+            await accessControlGovernance.grantRole(ISBE_ROLE, account_2)
+            expect(
+                await accessControlGovernance.getRoleMembersCount(ISBE_ROLE)
+            ).to.equal(1)
+
+            await expect(
+                accessControlGovernance.revokeRole(ISBE_ROLE, account_2)
+            )
+                .to.be.revertedWithCustomError(
+                    accessControlGovernance,
+                    'AtLeastOneMemberForRole'
+                )
+                .withArgs(ISBE_ROLE)
+        })
+
+        it('GIVEN two DEFAULT_ADMINs WHEN one renounces DEFAULT_ADMIN_ROLE THEN succeeds', async function () {
+            accessControl = accessControl.connect(adminAccount)
+            await accessControl.grantRole(DEFAULT_ADMIN_ROLE, account_2)
+
+            await expect(accessControl.renounceRole(DEFAULT_ADMIN_ROLE))
+                .to.emit(accessControl, 'RoleRevoked')
+                .withArgs(DEFAULT_ADMIN_ROLE, adminAccount, adminAccount)
+            expect(
+                await accessControl.hasRole(DEFAULT_ADMIN_ROLE, account_2)
+            ).to.equal(true)
+        })
+
         it('GIVEN an Access Control WHEN renouncing ISBE role when there are more than 1 ISBE role members THEN succeeds', async function () {
             const transparentProxy: IsbeTransparentProxy =
                 await transparentProxyFactory.deploy(
@@ -451,6 +523,27 @@ describe('Access Control', function () {
             expect(await accessControl.getRoleAdmin(ROLE_1)).to.equal(
                 DEFAULT_ADMIN_ROLE
             )
+        })
+    })
+
+    describe('set admin of ISBE role', function () {
+        it('GIVEN a use case WHEN its admin sets the admin of ISBE_ROLE THEN fails with RoleIsImmutable', async function () {
+            const useCaseResult = await deployGovernance(
+                adminAccount,
+                [],
+                '0x0000000000000000000000000000000000000000000000000000000000000020' // CONFIGURATION_ID_ERC20
+            )
+            const useCaseAccessControl = await ethers.getContractAt(
+                'AccessControlFacet',
+                await useCaseResult.accessControl.getAddress()
+            )
+
+            await expect(useCaseAccessControl.setRoleAdmin(ISBE_ROLE, ROLE_1))
+                .to.be.revertedWithCustomError(
+                    useCaseAccessControl,
+                    'RoleIsImmutable'
+                )
+                .withArgs(ISBE_ROLE)
         })
     })
 

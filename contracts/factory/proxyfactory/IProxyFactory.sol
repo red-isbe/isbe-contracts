@@ -39,6 +39,26 @@ interface IProxyFactory {
     );
 
     /**
+     * @notice Emitted with UseCaseDeployed, with the initialisation requested by the caller
+     * @dev A separate event so that UseCaseDeployed keeps its signature (and topic)
+     *      for the indexers that already listen to it.
+     *      `initBusinessIds` and `initData` are only the ones passed to deployUseCase or
+     *      deployUseCaseTo. The factory always adds its own initialisations, which are not
+     *      in these arrays: Pause (`initializePause(initPause)`), Access Control (the given
+     *      rbacs plus the default admin and ISBE roles) and, when enabled, Access Control DID.
+     * @param proxy The address of the deployed proxy contract
+     * @param initPause Whether the proxy was deployed paused
+     * @param initBusinessIds Business ids of the extra facets initialised by the caller
+     * @param initData Initialisation calldata for each of those facets
+     */
+    event UseCaseInitialized(
+        address indexed proxy,
+        bool initPause,
+        bytes32[] initBusinessIds,
+        bytes[] initData
+    );
+
+    /**
      * @notice Reverted when attempting to deploy a diamond proxy with an
      *         empty list of business IDs
      */
