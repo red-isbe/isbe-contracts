@@ -33,7 +33,8 @@ import { validateRequired, validateNonEmpty } from './validation'
 export async function getEvent(
     eventName: string,
     tx: ContractTransactionResponse,
-    contract: BaseContract
+    contract: BaseContract,
+    timeoutMs?: number
 ) {
     // Validate inputs
     validateRequired(eventName, 'eventName')
@@ -43,8 +44,18 @@ export async function getEvent(
 
     let receipt
     try {
-        receipt = await tx.wait()
+        receipt = await tx.wait(1, timeoutMs)
     } catch (error) {
+        if (
+            error &&
+            typeof error === 'object' &&
+            'code' in error &&
+            error.code === 'TIMEOUT'
+        ) {
+            throw new Error(
+                `No receipt for ${eventName} transaction ${tx.hash} after ${timeoutMs} ms. Inclusion is unconfirmed; check eth_getTransactionReceipt before retrying.`
+            )
+        }
         throw TransactionError.withContext(
             `Failed to wait for transaction: ${getErrorMessage(error)}`,
             tx.hash,

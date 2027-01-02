@@ -222,4 +222,7 @@ bytes32 constant _AA_PAYMASTER_PAYMASTER_KEY = 0x3b133fbb2a5301959c9d14293df1370
 // keccak256('isbe.contracts.service.did.registry.resolver.key');
 bytes32 constant _SERVICE_DID_REGISTRY_RESOLVER_KEY = 0x3f4e1fc72c9cbf8beed300a44313de512ca7c62e779f6b5108db48809b858f6f;
 
+// keccak256('isbe.contracts.domains.registry.resolver.key');
+bytes32 constant _DOMAINS_REGISTRY_RESOLVER_KEY = 0x56f4f35970a5bfbe9b7124c188f460b2d0e2b44e6d0f5b54c0a8693757a39696;
+
 // solhint-enable max-line-length
